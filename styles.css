@@ -544,6 +544,7 @@ body[data-mood="dead"] .head { animation: slump 0.8s ease-out forwards; }
   backdrop-filter: blur(6px);
   animation: fade 0.25s ease both;
 }
+.sheet[hidden] { display: none; }
 @keyframes fade { from { opacity: 0; } }
 
 .sheet-card {
@@ -669,7 +670,7 @@ body[data-mood="dead"] .head { animation: slump 0.8s ease-out forwards; }
     height: auto;
     padding-bottom: calc(16px + env(safe-area-inset-bottom));
   }
-  .room { height: 52vh; min-height: 320px; }
+  .room { height: 44vh; min-height: 300px; }
   .panel { max-height: none; }
   .hud { flex-wrap: wrap; }
   .stats { width: 100%; justify-content: space-between; }
