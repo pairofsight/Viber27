@@ -1,0 +1,107 @@
+/* ============================================================
+   Viber 2027 · 3D katman
+   styles.css'in üzerine binen küçük katman: tuval, HUD ekleri,
+   3D hazır olduğunda 2D yedek sahneyi gizleme.
+   ============================================================ */
+
+#scene3d {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0;
+  transition: opacity 0.7s ease;
+  cursor: grab;
+}
+
+body.has-3d #scene3d { opacity: 1; }
+
+/* 3D sahne hazırken DOM yedek sahne gizlenir */
+body.has-3d .rig,
+body.has-3d .poster,
+body.has-3d .desk,
+body.has-3d .hero { display: none; }
+
+body.has-3d .room {
+  background: radial-gradient(90% 80% at 50% 0%, #0b1526 0%, #060a12 70%);
+}
+
+/* ---------- HUD ekleri ---------- */
+.stat.score strong { color: var(--amber); }
+
+.sound-btn {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 12px;
+  border: 1px solid var(--panel-line);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 15px;
+  cursor: pointer;
+  backdrop-filter: blur(14px);
+  transition: border-color 0.2s ease, transform 0.16s ease;
+}
+.sound-btn:hover { border-color: rgba(56, 189, 248, 0.55); transform: translateY(-1px); }
+.sound-btn[aria-pressed="false"] { opacity: 0.55; }
+
+/* ---------- rozetler ---------- */
+.streak-pill {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: #fde68a;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  background: rgba(251, 191, 36, 0.1);
+}
+.streak-pill[hidden] { display: none; }
+
+.score-line {
+  font-size: 12px;
+  color: #9fb3d1;
+  letter-spacing: 0.3px;
+}
+.score-line b { color: var(--amber); font-variant-numeric: tabular-nums; }
+.score-line[hidden] { display: none; }
+
+/* ---------- 3D yükleniyor göstergesi ---------- */
+.scene-badge {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: #9fd6f5;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  background: rgba(8, 14, 24, 0.7);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+.scene-badge i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #38bdf8;
+  box-shadow: 0 0 8px #38bdf8;
+  animation: pulse 1.8s ease-in-out infinite;
+}
+.scene-badge[hidden] { display: none; }
+
+@media (max-width: 560px) {
+  .scene-badge { font-size: 9px; padding: 4px 8px; left: 10px; bottom: 8px; }
+  .sound-btn { width: 34px; height: 34px; }
+}
