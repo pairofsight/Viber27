@@ -124,21 +124,10 @@ floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 room.add(floor);
 
-// arka duvar + neon şeritler
+// arka duvar
 const wallMat = new THREE.MeshStandardMaterial({ color: 0x0a1120, roughness: 0.95, metalness: 0.05 });
 const backWall = box(9, 4.4, 0.16, wallMat, 0, 2.2, -2.35);
 room.add(backWall);
-
-const neon = (color, x, y, w, h) => {
-  const m = new THREE.Mesh(
-    new THREE.BoxGeometry(w, h, 0.02),
-    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.05, roughness: 0.4 })
-  );
-  m.position.set(x, y, -2.26);
-  return m;
-};
-room.add(neon(0x38bdf8, -1.62, 2.0, 0.66, 0.014));
-room.add(neon(0x818cf8, 1.66, 1.74, 0.5, 0.014));
 
 // tavan ışık hattı
 const ceiling = new THREE.Mesh(
@@ -201,7 +190,10 @@ room.add(pen);
 
 /* ---------------- monitör ---------------- */
 const monitor = new THREE.Group();
-monitor.position.set(0, 0.24, -0.72);
+monitor.position.set(0, 0.16, -0.72);
+// ekranı kameraya doğru hafifçe eğ: perspektif kısalması azalsın
+monitor.rotation.x = 0.16;
+monitor.scale.setScalar(1.18);
 room.add(monitor);
 
 monitor.add(box(0.24, 0.14, 0.09, mat(0x121c2f), 0, 0.75, 0.02));
@@ -209,7 +201,7 @@ monitor.add(box(0.46, 0.022, 0.22, mat(0x101a2b), 0, 0.545, 0.06));
 
 // ekran dokusu
 const SCREEN_W = 1600;
-const SCREEN_H = 960;
+const SCREEN_H = 890;
 const screenCanvas = document.createElement("canvas");
 screenCanvas.width = SCREEN_W;
 screenCanvas.height = SCREEN_H;
@@ -217,13 +209,15 @@ const ctx = screenCanvas.getContext("2d");
 
 const screenTex = new THREE.CanvasTexture(screenCanvas);
 screenTex.colorSpace = THREE.SRGBColorSpace;
-screenTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+screenTex.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+screenTex.minFilter = THREE.LinearMipmapLinearFilter;
+screenTex.magFilter = THREE.LinearFilter;
 
 const screenMesh = new THREE.Mesh(
-  new THREE.PlaneGeometry(2.04, 1.225),
+  new THREE.PlaneGeometry(2.04, 1.133),
   new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false })
 );
-screenMesh.position.set(0, 1.29, -0.035);
+screenMesh.position.set(0, 1.295, -0.035);
 monitor.add(screenMesh);
 
 // çerçeve
@@ -239,7 +233,8 @@ monitor.add(box(0.075, 0.2, 0.06, mat(0x151f33), 0, 0.65, -0.03));
 /* ---------------- karakter ---------------- */
 const hero = new THREE.Group();
 const heroBaseX = -0.2;
-hero.position.set(heroBaseX, 0, 0.55);
+const heroBaseY = -0.2;
+hero.position.set(heroBaseX, heroBaseY, 0.55);
 room.add(hero);
 
 const skin = mat(0xd9a17f, { roughness: 0.85, metalness: 0 });
@@ -362,6 +357,22 @@ const sweats = [];
 });
 
 /* ---------------- ekran dokusu çizimi ---------------- */
+const TIER_ORDER = ["users", "cdn", "lb", "autoscale", "api", "redis", "kafka", "db", "replica", "shard"];
+
+// monitördeki kart yerleşimi (yüzdeler): 4 sütun, çakışma yok
+const SCREEN_POS = {
+  users: { x: 12, y: 50 },
+  cdn: { x: 36, y: 26 },
+  lb: { x: 36, y: 50 },
+  autoscale: { x: 36, y: 74 },
+  api: { x: 60, y: 50 },
+  redis: { x: 60, y: 26 },
+  kafka: { x: 60, y: 74 },
+  db: { x: 84, y: 50 },
+  replica: { x: 84, y: 74 },
+  shard: { x: 84, y: 26 }
+};
+
 let lastState = {
   unlocked: ["users", "api", "db"],
   edges: [["users", "api"], ["api", "db"]],
@@ -370,6 +381,14 @@ let lastState = {
   rps: "0",
   flash: null
 };
+
+// "wide": sahnedeki topoloji · "compact": mobil için 2 sütunlu pano
+let layoutMode = "wide";
+
+function unlockedList() {
+  const set = new Set(lastState.unlocked);
+  return TIER_ORDER.filter((id) => set.has(id));
+}
 
 function roundRect(g, x, y, w, h, r) {
   g.beginPath();
@@ -381,11 +400,23 @@ function roundRect(g, x, y, w, h, r) {
   g.closePath();
 }
 
+// uzun etiketleri kutuya sığdır (küçült, asla taşırma)
+function fitFont(g, text, maxWidth, start, weight) {
+  let size = start;
+  for (;;) {
+    g.font = weight + " " + size + "px 'Space Grotesk', system-ui, sans-serif";
+    if (g.measureText(text).width <= maxWidth || size <= 18) break;
+    size -= 2;
+  }
+  return size;
+}
+
 function drawScreen() {
   const g = ctx;
   const W = SCREEN_W;
   const H = SCREEN_H;
-  const unlocked = new Set(lastState.unlocked);
+  const compact = layoutMode === "compact";
+  const ids = unlockedList();
   const flashOn = lastState.flash && performance.now() - lastState.flash.at < 950;
   const pulse = flashOn ? 0.5 + 0.5 * Math.sin((performance.now() - lastState.flash.at) / 60) : 0;
 
@@ -395,117 +426,135 @@ function drawScreen() {
   g.fillStyle = bg;
   g.fillRect(0, 0, W, H);
 
-  // grid
-  g.strokeStyle = "rgba(56,189,248,0.1)";
+  // ızgara
+  g.strokeStyle = "rgba(56,189,248,0.08)";
   g.lineWidth = 2;
-  for (let x = 0; x <= W; x += 56) { g.beginPath(); g.moveTo(x, 52); g.lineTo(x, H - 118); g.stroke(); }
-  for (let y = 52; y <= H - 118; y += 56) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  for (let x = 0; x <= W; x += 64) { g.beginPath(); g.moveTo(x, 172); g.lineTo(x, H); g.stroke(); }
+  for (let y = 172; y <= H; y += 64) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
 
   // üst bar
-  g.fillStyle = "rgba(7,14,24,0.92)";
-  g.fillRect(0, 0, W, 64);
-  g.fillStyle = "#f87171"; g.beginPath(); g.arc(34, 32, 8, 0, 7); g.fill();
-  g.fillStyle = "#fbbf24"; g.beginPath(); g.arc(58, 32, 8, 0, 7); g.fill();
-  g.fillStyle = "#34d399"; g.beginPath(); g.arc(82, 32, 8, 0, 7); g.fill();
-  g.fillStyle = "rgba(203,217,235,0.95)";
-  g.font = "500 26px 'Space Grotesk', system-ui, sans-serif";
-  g.fillText("viber27 · prod · eu-central-1", 96, 36);
+  g.fillStyle = "rgba(7,14,24,0.94)";
+  g.fillRect(0, 0, W, 62);
+  g.fillStyle = "#f87171"; g.beginPath(); g.arc(32, 31, 7, 0, 7); g.fill();
+  g.fillStyle = "#fbbf24"; g.beginPath(); g.arc(54, 31, 7, 0, 7); g.fill();
+  g.fillStyle = "#34d399"; g.beginPath(); g.arc(76, 31, 7, 0, 7); g.fill();
+  g.fillStyle = "rgba(210,224,240,0.95)";
+  g.font = "500 27px 'Space Grotesk', system-ui, sans-serif";
+  g.textAlign = "left";
+  g.fillText("viber27 · prod", 96, 40);
   g.fillStyle = "rgba(52,211,153,0.95)";
-  g.font = "600 24px 'Space Grotesk', system-ui, sans-serif";
+  g.font = "600 25px 'Space Grotesk', system-ui, sans-serif";
   g.textAlign = "right";
-  g.fillText("● live", W - 40, 36);
+  g.fillText("● live", W - 40, 40);
   g.textAlign = "left";
 
-  // kenarlar
-  const px = (p) => 60 + (p / 100) * (W - 120);
-  const py = (p) => 110 + (p / 100) * (H - 290);
+  // KPI şeridi (üstte: karakterin kafası buraya ulaşmaz)
+  g.fillStyle = "rgba(9,18,30,0.95)";
+  g.fillRect(0, 62, W, 110);
+  g.strokeStyle = "rgba(148,163,184,0.16)";
+  g.lineWidth = 2;
+  g.beginPath(); g.moveTo(0, 172); g.lineTo(W, 172); g.stroke();
 
-  lastState.edges.forEach(([a, b]) => {
-    const na = NODES[a];
-    const nb = NODES[b];
-    if (!na || !nb) return;
-    const on = unlocked.has(a) && unlocked.has(b);
-    g.strokeStyle = on ? "rgba(56,189,248,0.8)" : "rgba(148,163,184,0.16)";
-    g.lineWidth = on ? 5 : 3;
-    g.setLineDash(on ? [14, 10] : [6, 12]);
-    g.beginPath();
-    g.moveTo(px(na.x), py(na.y));
-    g.lineTo(px(nb.x), py(nb.y));
-    g.stroke();
+  const fmtRps = (raw) => {
+    const v = Number(String(raw).replace(/\D/g, "")) || 0;
+    if (v >= 1000000) return (v / 1000000).toFixed(v % 1000000 ? 1 : 0) + "M";
+    if (v >= 1000) return Math.round(v / 1000) + "K";
+    return String(v);
+  };
+
+  const kpis = [
+    ["RPS", fmtRps(lastState.rps)],
+    ["P99", lastState.p99],
+    ["ERROR", lastState.error]
+  ];
+  kpis.forEach(([label, value], i) => {
+    const cx = 60 + i * ((W - 120) / 3);
+    g.textAlign = "left";
+    g.fillStyle = "rgba(170,190,215,0.95)";
+    g.font = "600 22px 'Space Grotesk', system-ui, sans-serif";
+    g.fillText(label, cx, 100);
+    g.fillStyle = label === "ERROR" && parseFloat(value) > 1 ? "#fca5a5" : "#ffffff";
+    g.font = "700 48px 'Space Grotesk', system-ui, sans-serif";
+    g.fillText(value, cx, 152);
   });
-  g.setLineDash([]);
 
-  // düğümler
-  Object.keys(NODES).forEach((id) => {
+  const px = (p) => 80 + (p / 100) * (W - 160);
+  const py = (p) => 200 + (p / 100) * (H - 240);
+
+  // bağlantı hatları (yalnızca geniş modda)
+  if (!compact) {
+    const on = new Set(ids);
+    lastState.edges.forEach(([a, b]) => {
+      const na = SCREEN_POS[a];
+      const nb = SCREEN_POS[b];
+      if (!na || !nb || !on.has(a) || !on.has(b)) return;
+      g.strokeStyle = "rgba(56,189,248,0.75)";
+      g.lineWidth = 6;
+      g.setLineDash([16, 12]);
+      g.beginPath();
+      g.moveTo(px(na.x), py(na.y));
+      g.lineTo(px(nb.x), py(nb.y));
+      g.stroke();
+    });
+    g.setLineDash([]);
+  }
+
+  // düğüm kartları
+  ids.forEach((id, i) => {
     const n = NODES[id];
-    const on = unlocked.has(id);
-    const cx = px(n.x);
-    const cy = py(n.y);
-    const w = 262;
-    const h = 120;
+    let cx;
+    let cy;
+    let w;
+    let h;
+    if (compact) {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      w = 712;
+      h = 112;
+      cx = 60 + 712 / 2 + col * 748;
+      cy = 214 + row * 132;
+    } else {
+      const pos = SCREEN_POS[id] || n;
+      w = 322;
+      h = 100;
+      cx = px(pos.x);
+      cy = py(pos.y);
+    }
+
     const x = cx - w / 2;
     const y = cy - h / 2;
 
     g.save();
-    g.globalAlpha = on ? 1 : 0.34;
-    g.save();
-    if (on) {
-      g.shadowColor = "rgba(56,189,248,0.55)";
-      g.shadowBlur = 26;
-    }
-    g.fillStyle = on ? "rgba(28,58,96,0.98)" : "rgba(10,20,34,0.9)";
-    roundRect(g, x, y, w, h, 16);
+    g.shadowColor = "rgba(56,189,248,0.5)";
+    g.shadowBlur = 24;
+    g.fillStyle = "rgba(26,56,94,0.98)";
+    roundRect(g, x, y, w, h, 18);
     g.fill();
     g.restore();
-    g.lineWidth = on ? 7 : 3;
-    g.strokeStyle = on ? "#7dd3fc" : "rgba(148,163,184,0.22)";
-    if (on && flashOn && lastState.flash.id === id) {
+
+    g.lineWidth = 7;
+    g.strokeStyle = "#7dd3fc";
+    if (flashOn && lastState.flash.id === id) {
       g.strokeStyle = "rgba(52,211,153," + (0.55 + 0.45 * pulse).toFixed(2) + ")";
-      g.lineWidth = 6;
+      g.lineWidth = 9;
     }
     g.stroke();
 
-    if (on) {
-      g.fillStyle = "rgba(56,189,248,0.18)";
-      roundRect(g, x + 16, y + 25, 70, 70, 16);
-      g.fill();
-      g.fillStyle = "#7dd3fc";
-      g.font = "700 26px 'Space Grotesk', system-ui, sans-serif";
-      g.textAlign = "center";
-      g.fillText(n.code.slice(0, 2), x + 51, y + 71);
+    const pad = compact ? 34 : 24;
+    const subSize = compact ? 29 : 23;
+    const labelSize = fitFont(g, n.label, w - pad * 2, compact ? 60 : 48, "700");
+    const hasSub = Boolean(n.sub);
+
+    g.textAlign = "center";
+    g.fillStyle = "#ffffff";
+    g.fillText(n.label, cx, cy + (hasSub ? -3 : labelSize * 0.34));
+
+    if (hasSub) {
+      g.fillStyle = "rgba(191,224,255,0.96)";
+      g.font = "500 " + subSize + "px 'Space Grotesk', system-ui, sans-serif";
+      g.fillText(n.sub, cx, cy + labelSize * 0.88);
     }
-
     g.textAlign = "left";
-    g.fillStyle = on ? "#ffffff" : "rgba(148,163,184,0.85)";
-    g.font = "700 36px 'Space Grotesk', system-ui, sans-serif";
-    g.fillText(n.label, x + (on ? 102 : 24), y + 58);
-    g.fillStyle = on ? "rgba(186,230,253,0.95)" : "rgba(148,163,184,0.85)";
-    g.font = "400 26px 'Space Grotesk', system-ui, sans-serif";
-    g.fillText(n.sub, x + (on ? 102 : 24), y + 94);
-    g.restore();
-  });
-
-  // metrik barı
-  g.fillStyle = "rgba(7,14,24,0.94)";
-  g.fillRect(0, H - 112, W, 112);
-  g.strokeStyle = "rgba(148,163,184,0.16)";
-  g.lineWidth = 1;
-  g.beginPath(); g.moveTo(0, H - 112); g.lineTo(W, H - 112); g.stroke();
-
-  const metrics = [
-    ["RPS", lastState.rps],
-    ["P99", lastState.p99],
-    ["ERROR", lastState.error]
-  ];
-  metrics.forEach(([label, value], i) => {
-    const cx = 70 + i * ((W - 140) / 3);
-    g.textAlign = "left";
-    g.fillStyle = "rgba(180,198,222,0.95)";
-    g.font = "600 24px 'Space Grotesk', system-ui, sans-serif";
-    g.fillText(label, cx, H - 64);
-    g.fillStyle = label === "ERROR" && parseFloat(value) > 1 ? "#fca5a5" : "#ffffff";
-    g.font = "700 50px 'Space Grotesk', system-ui, sans-serif";
-    g.fillText(value, cx, H - 18);
   });
 
   screenTex.needsUpdate = true;
@@ -526,7 +575,7 @@ for (let i = 0; i < 16; i++) {
 
 function screenPoint(nx, ny) {
   // nx, ny: 0..1 ekran uzayı → monitör lokal koordinatı
-  return new THREE.Vector3(-1.02 + nx * 2.04, 1.9025 - ny * 1.225, 0.012);
+  return new THREE.Vector3(-1.02 + nx * 2.04, 1.8615 - ny * 1.133, 0.012);
 }
 
 /* ---------------- durum uygulama ---------------- */
@@ -597,7 +646,7 @@ function animate() {
   // nefes / oturuş
   const bob = reduced ? 0 : Math.sin(t * 1.6) * 0.012;
   const hop = happy && !reduced ? Math.abs(Math.sin((now - moodAt) / 190)) * 0.07 : 0;
-  hero.position.y = bob + hop;
+  hero.position.y = heroBaseY + bob + hop;
 
   // panik titremesi
   shakeAmp += ((panic && !reduced ? 0.014 : 0) - shakeAmp) * Math.min(1, dt * 6);
@@ -641,7 +690,7 @@ function animate() {
   screenGlow.intensity = 4.6 + (happy ? 2.4 : 0) + Math.sin(t * 2) * 0.2;
 
   // trafik noktaları
-  const edges = lastState.edges.filter(([a, b]) => NODES[a] && NODES[b]);
+  const edges = layoutMode === "wide" ? lastState.edges.filter(([a, b]) => NODES[a] && NODES[b]) : [];
   dots.forEach((d) => {
     if (!edges.length) { d.mesh.visible = false; return; }
     d.mesh.visible = true;
@@ -652,9 +701,13 @@ function animate() {
       d.edge = edges[Math.floor(Math.random() * edges.length)];
     }
     const [a, b] = d.edge;
-    const nx = NODES[a].x + (NODES[b].x - NODES[a].x) * d.t;
-    const ny = NODES[a].y + (NODES[b].y - NODES[a].y) * d.t;
-    const p = screenPoint(0.06 + (nx / 100) * 0.88, 0.09 + (ny / 100) * 0.72);
+    const pa = SCREEN_POS[a] || NODES[a];
+    const pb = SCREEN_POS[b] || NODES[b];
+    // kartların üstünden geçmesin: yalnızca aradaki boşlukta ak
+    const tt = 0.2 + d.t * 0.6;
+    const nx = pa.x + (pb.x - pa.x) * tt;
+    const ny = pa.y + (pb.y - pa.y) * tt;
+    const p = screenPoint((80 + (nx / 100) * 1440) / SCREEN_W, (200 + (ny / 100) * (SCREEN_H - 240)) / SCREEN_H);
     d.mesh.position.copy(p);
   });
 
@@ -690,10 +743,29 @@ function resize() {
   const h = host.clientHeight || 1;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  // dar ekranda sahneyi biraz geri çek
-  const dist = w / h < 1 ? 4.3 : w / h < 1.4 ? 3.7 : 3.35;
-  camBase.set(0, 2.42 + (dist - 3.35) * 0.2, dist);
+  const aspect = w / h;
+
+  // ekran dokusu yerleşimi: dar tuvalde 2 sütunlu pano
+  const nextMode = w < 620 ? "compact" : "wide";
+  if (nextMode !== layoutMode) {
+    layoutMode = nextMode;
+    drawScreen();
+  }
+
+  // geniş: omuz üstü · dar: monitörü kadraja sığdıran yakın plan
+  if (aspect < 1) {
+    camBase.set(0, 2.36, 3.12);
+    camLook.set(0, 1.55, -0.5);
+  } else if (aspect < 1.4) {
+    camBase.set(0, 2.38, 3.1);
+    camLook.set(0, 1.52, -0.5);
+  } else {
+    camBase.set(0, 2.42, 3.2);
+    camLook.set(0, 1.52, -0.5);
+  }
+
   camera.updateProjectionMatrix();
+  drawScreen();
 }
 
 window.addEventListener("resize", resize);

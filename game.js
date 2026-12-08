@@ -187,7 +187,7 @@
     lives: 3,
     active: false,
     over: false,
-    revealed: new Set(),
+    revealed: new Set(INITIAL_NODES),
     edges: INITIAL_EDGES.map((e) => e.slice()),
     answerLocked: false,
     score: 0,
@@ -419,7 +419,8 @@
       lives: state.lives,
       score: state.score,
       streak: state.streak,
-      rps: state.active ? String(stage.value) : "0",
+      // bitişte de son yük görünsün (0 RPS yalnızca açılışta)
+      rps: state.active || state.stage > 0 ? String(stage.value) : "0",
       p99: el.screenP99.textContent,
       error: el.screenErr.textContent,
       unlocked: Array.from(state.revealed),
