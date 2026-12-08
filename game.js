@@ -1,7 +1,7 @@
 /* ============================================================
    Viber 2027 · System Design Arena
    0'dan 1M RPS'e: her aşamada bir darboğaz, dört seçenek.
-   Sıfır bağımlılık, DOM + CSS animasyonları.
+   Oyun mantığı (DOM) + 3D sahne köprüsü (ViberBus).
    ============================================================ */
 
 (function () {
@@ -179,14 +179,50 @@
   ];
 
   /* ---------- durum ---------- */
+  const BEST_KEY = "viber27.best";
+  const MUTE_KEY = "viber27.muted";
+
   const state = {
     stage: 0,
     lives: 3,
     active: false,
+    over: false,
     revealed: new Set(),
     edges: INITIAL_EDGES.map((e) => e.slice()),
-    answerLocked: false
+    answerLocked: false,
+    score: 0,
+    streak: 0,
+    best: readNumber(BEST_KEY),
+    stageStart: 0,
+    lastFresh: null
   };
+
+  function readNumber(key) {
+    try {
+      return Number(localStorage.getItem(key)) || 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+  function store(key, value) {
+    try {
+      localStorage.setItem(key, String(value));
+    } catch (e) {
+      /* gizli mod: sessizce geç */
+    }
+  }
+
+  /* ---------- 3D köprüsü ---------- */
+  const bus = {
+    subs: [],
+    on(fn) {
+      this.subs.push(fn);
+    },
+    emit(type, data) {
+      this.subs.forEach((fn) => fn(type, data));
+    }
+  };
+  window.ViberBus = bus;
 
   /* ---------- elemanlar ---------- */
   const $ = (sel) => document.querySelector(sel);
@@ -199,26 +235,98 @@
     stageDesc: $("#stage-desc"),
     stageBn: $("#stage-bn"),
     options: $("#options"),
+    streakPill: $("#streak-pill"),
     statStage: $("#stat-stage"),
     statRps: $("#stat-rps"),
     statLatency: $("#stat-latency"),
     statLives: $("#stat-lives"),
+    statScore: $("#stat-score"),
     screenRps: $("#screen-rps"),
     screenP99: $("#screen-p99"),
     screenErr: $("#screen-err"),
     sheet: $("#sheet"),
-    sheetCard: document.querySelector(".sheet-card"),
+    sheetCard: $(".sheet-card"),
     sheetTag: $("#sheet-tag"),
     sheetTitle: $("#sheet-title"),
     sheetText: $("#sheet-text"),
     sheetNote: $("#sheet-note"),
+    sheetScore: $("#sheet-score"),
     sheetBtn: $("#sheet-btn"),
-    overlay: $("#overlay")
+    overlay: $("#overlay"),
+    startBtn: $("#start-btn"),
+    bestScore: $("#best-score"),
+    soundBtn: $("#btn-sound"),
+    sceneBadge: $("#scene-badge")
   };
 
   const nf = (n) => n.toLocaleString("tr-TR");
 
-  /* ---------- mimariyi çiz ---------- */
+  /* ---------- ses (WebAudio, dosyasız) ---------- */
+  const sound = {
+    ctx: null,
+    muted: (() => {
+      try {
+        return localStorage.getItem(MUTE_KEY) === "1";
+      } catch (e) {
+        return false;
+      }
+    })(),
+    init() {
+      if (this.ctx) return this.ctx;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      this.ctx = new AC();
+      return this.ctx;
+    },
+    tone(freq, dur, opts) {
+      if (this.muted) return;
+      const ctx = this.init();
+      if (!ctx) return;
+      const o = opts || {};
+      const at = ctx.currentTime + (o.delay || 0);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = o.type || "triangle";
+      osc.frequency.setValueAtTime(freq, at);
+      if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, at + dur);
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(o.vol || 0.12, at + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(at);
+      osc.stop(at + dur + 0.02);
+    },
+    good() {
+      this.tone(523.25, 0.14, { type: "triangle" });
+      this.tone(783.99, 0.18, { type: "triangle", delay: 0.1 });
+      this.tone(1046.5, 0.2, { type: "sine", delay: 0.2, vol: 0.08 });
+    },
+    bad() {
+      this.tone(196, 0.22, { type: "sawtooth", to: 96, vol: 0.1 });
+    },
+    win() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
+        this.tone(f, 0.3, { type: "triangle", delay: i * 0.11, vol: 0.1 })
+      );
+    },
+    click() {
+      this.tone(660, 0.05, { type: "square", vol: 0.045 });
+    }
+  };
+
+  function paintSound() {
+    el.soundBtn.setAttribute("aria-pressed", sound.muted ? "false" : "true");
+    el.soundBtn.textContent = sound.muted ? "🔇" : "🔊";
+  }
+
+  el.soundBtn.addEventListener("click", () => {
+    sound.muted = !sound.muted;
+    store(MUTE_KEY, sound.muted ? "1" : "0");
+    paintSound();
+    if (!sound.muted) sound.click();
+  });
+
+  /* ---------- mimariyi çiz (DOM: erişilebilir + 2D yedek) ---------- */
   function buildDiagram() {
     Object.keys(NODES).forEach((id) => {
       const spec = NODES[id];
@@ -301,23 +409,56 @@
     });
   }
 
+  /* ---------- 3D'ye durum gönder ---------- */
+  function snapshot() {
+    const stage = STAGES[Math.min(state.stage, STAGES.length - 1)];
+    return {
+      stage: state.stage,
+      total: STAGES.length,
+      mood: document.body.dataset.mood || "idle",
+      lives: state.lives,
+      score: state.score,
+      streak: state.streak,
+      rps: state.active ? String(stage.value) : "0",
+      p99: el.screenP99.textContent,
+      error: el.screenErr.textContent,
+      unlocked: Array.from(state.revealed),
+      edges: state.edges,
+      fresh: state.lastFresh
+    };
+  }
+  window.ViberSnapshot = snapshot;
+
+  function sync() {
+    bus.emit("sync", snapshot());
+  }
+
   /* ---------- HUD ---------- */
   function paintHud(latency) {
     el.statStage.textContent = state.stage + " / " + STAGES.length;
-    el.statRps.textContent = state.active ? STAGES[state.stage].rps : "0 RPS";
+    el.statRps.textContent = state.active ? STAGES[Math.min(state.stage, STAGES.length - 1)].rps : "0 RPS";
     el.statLatency.textContent = latency || "— ms";
     el.statLives.textContent =
       "❤ ".repeat(state.lives).trim() + (state.lives < 3 ? " " + "· ".repeat(3 - state.lives).trim() : "");
+    el.statScore.textContent = nf(state.score);
+    if (state.streak > 1 && state.active) {
+      el.streakPill.hidden = false;
+      el.streakPill.textContent = "🔥 seri x" + state.streak + " · +%" + (state.streak - 1) * 50;
+    } else {
+      el.streakPill.hidden = true;
+    }
   }
 
   function setMood(mood) {
     document.body.dataset.mood = mood;
+    sync();
   }
 
   /* ---------- aşama ---------- */
   function renderStage() {
     const stage = STAGES[state.stage];
     state.answerLocked = false;
+    state.stageStart = performance.now();
 
     el.stageChip.textContent = stage.rps;
     el.stageTitle.textContent = stage.title;
@@ -331,7 +472,9 @@
     paintHud(stage.p99bad);
     setTrafficSpeed(state.stage);
     setMood("panic");
-    setTimeout(() => setMood("idle"), 1600);
+    setTimeout(() => {
+      if (!state.answerLocked) setMood("idle");
+    }, 1600);
 
     el.options.innerHTML = "";
     stage.options.forEach((opt) => {
@@ -348,6 +491,14 @@
       btn.addEventListener("click", () => choose(opt, btn));
       el.options.appendChild(btn);
     });
+
+    sync();
+  }
+
+  function scoreGain(seconds) {
+    const speed = Math.max(0, Math.round(60 - seconds * 6));
+    const base = 100 * (1 + 0.5 * Math.max(0, state.streak - 1));
+    return { gain: Math.round(base) + speed, speed, base: Math.round(base) };
   }
 
   function choose(opt, btn) {
@@ -355,29 +506,44 @@
     state.answerLocked = true;
     const stage = STAGES[state.stage];
     const right = opt.id === stage.correct;
+    const seconds = (performance.now() - state.stageStart) / 1000;
 
     el.options.querySelectorAll(".opt").forEach((b) => (b.disabled = true));
     btn.classList.add(right ? "correct" : "wrong");
 
     if (right) {
+      state.streak += 1;
+      const scored = scoreGain(seconds);
+      state.score += scored.gain;
+
       setMood("happy");
+      sound.good();
       applyUnlock(stage);
       el.screenP99.textContent = stage.p99good;
       el.screenErr.textContent = "0.00%";
       el.screenRps.textContent = nf(stage.value);
       paintHud(stage.p99good);
-      openSheet("good", "doğru karar", stage.title + " çözüldü", opt.ok, opt.note, "Sonraki aşama", nextStage);
+      sync();
+
+      const reward =
+        "+" + scored.gain + " puan · " +
+        (state.streak > 1 ? "seri x" + state.streak + " · " : "") +
+        (scored.speed > 0 ? "hız bonusu " + scored.speed : "acele etmedin, sağlam karar");
+      openSheet("good", "doğru karar", stage.title + " çözüldü", opt.ok, opt.note, "Sonraki aşama", nextStage, reward);
     } else {
       state.lives -= 1;
+      state.streak = 0;
       paintHud(stage.p99bad);
       el.screenErr.textContent = "18.4%";
       setMood("panic");
+      sound.bad();
+
       if (state.lives <= 0) {
-        openSheet("bad", "sistem çöktü", "Can kalmadı", opt.ok + " Bu seçimle sistem ayakta kalamadı.", opt.note, "Baştan başla", restart);
-        setMood("dead");
+        gameOver(opt);
       } else {
         openSheet("bad", "yanlış seçim", "-1 can", opt.ok, opt.note, "Tekrar dene", retry);
       }
+      sync();
     }
   }
 
@@ -387,6 +553,7 @@
       if (!state.revealed.has(id)) {
         state.revealed.add(id);
         unlockNode(id, true);
+        state.lastFresh = id;
       }
     });
     (u.edges || []).forEach(addEdge);
@@ -395,15 +562,22 @@
   }
 
   /* ---------- sonuç sayfası ---------- */
-  function openSheet(kind, tag, title, text, note, btnText, action) {
+  function openSheet(kind, tag, title, text, note, btnText, action, scoreLine) {
     el.sheetCard.className = "sheet-card " + (kind === "good" ? "good" : "bad");
     el.sheetTag.textContent = tag;
     el.sheetTitle.textContent = title;
     el.sheetText.textContent = text;
     el.sheetNote.textContent = note || "";
     el.sheetNote.style.display = note ? "" : "none";
+    if (scoreLine) {
+      el.sheetScore.textContent = scoreLine;
+      el.sheetScore.hidden = false;
+    } else {
+      el.sheetScore.hidden = true;
+    }
     el.sheetBtn.textContent = btnText;
     el.sheet.hidden = false;
+    el.sheetBtn.focus({ preventScroll: true });
 
     el.sheetBtn.onclick = () => {
       el.sheet.hidden = true;
@@ -422,7 +596,15 @@
     el.screenErr.textContent = "4.20%";
     el.screenP99.textContent = stage.p99bad;
     paintHud(stage.p99bad);
+    state.stageStart = performance.now();
     setMood("idle");
+    trigger();
+  }
+
+  function trigger() {
+    const first = el.options.querySelector(".opt");
+    if (first) first.focus({ preventScroll: true });
+    sync();
   }
 
   function nextStage() {
@@ -433,13 +615,22 @@
     }
     setMood("idle");
     renderStage();
+    trigger();
   }
 
   function finish() {
     state.active = false;
+    state.over = false;
     setMood("happy");
+    sound.win();
     paintHud("34 ms");
     el.statRps.textContent = "1M RPS";
+    if (state.score > state.best) {
+      state.best = state.score;
+      store(BEST_KEY, state.best);
+    }
+    el.bestScore.textContent = nf(state.best);
+
     el.sheetCard.className = "sheet-card good";
     el.sheetTag.textContent = "kazandın";
     el.sheetTitle.textContent = "1.000.000 RPS'te sistem ayakta";
@@ -448,6 +639,8 @@
       STAGES.length + " aşamayı " + state.lives + " canla bitirdin.";
     el.sheetNote.textContent = "Interview notu: her adımı ölçerek attın. Doğru cevap tek değildir; bütçe ve darboğaz kararı verir.";
     el.sheetNote.style.display = "";
+    el.sheetScore.textContent = "Toplam skor " + nf(state.score) + " · en iyi " + nf(state.best);
+    el.sheetScore.hidden = false;
     el.sheetBtn.textContent = "Yeniden oyna";
     el.sheetBtn.onclick = () => {
       el.sheet.hidden = true;
@@ -455,14 +648,48 @@
       restart();
     };
     el.sheet.hidden = false;
+    el.sheetBtn.focus({ preventScroll: true });
+    sync();
+  }
+
+  function gameOver(opt) {
+    state.active = false;
+    state.over = true;
+    setMood("dead");
+    if (state.score > state.best) {
+      state.best = state.score;
+      store(BEST_KEY, state.best);
+    }
+    el.sheetCard.className = "sheet-card bad";
+    el.sheetTag.textContent = "sistem çöktü";
+    el.sheetTitle.textContent = "Can kalmadı · 500";
+    el.sheetText.textContent =
+      opt.ok + " Üçüncü hata affedilmedi: sayfa 500 dönüyor, p99 ölçülemiyor. " +
+      "Doğru cevabı görmek için tekrar dene; kalan can sayısı sıfırlandığında mimari baştan kurulur.";
+    el.sheetNote.textContent = "Gerçek hayatta da böyle: tek bir yanlış deploy, ayların emeğini bir gecede götürebilir.";
+    el.sheetNote.style.display = "";
+    el.sheetScore.textContent = "Skor " + nf(state.score) + " · en iyi " + nf(state.best);
+    el.sheetScore.hidden = false;
+    el.sheetBtn.textContent = "Baştan başla";
+    el.sheetBtn.onclick = () => {
+      el.sheet.hidden = true;
+      el.sheetBtn.onclick = null;
+      restart();
+    };
+    el.sheet.hidden = false;
+    el.sheetBtn.focus({ preventScroll: true });
   }
 
   function restart() {
     state.stage = 0;
     state.lives = 3;
     state.active = true;
+    state.over = false;
+    state.score = 0;
+    state.streak = 0;
     state.revealed = new Set(INITIAL_NODES);
     state.edges = INITIAL_EDGES.map((e) => e.slice());
+    state.lastFresh = null;
     el.diagram.querySelectorAll(".node").forEach((n) => {
       n.classList.remove("fresh", "hot");
       if (!INITIAL_NODES.includes(n.dataset.id)) n.classList.add("locked");
@@ -473,21 +700,30 @@
     el.overlay.hidden = true;
     setMood("idle");
     renderStage();
+    trigger();
   }
 
   /* ---------- başlat ---------- */
   function start() {
+    sound.init();
+    if (sound.ctx && sound.ctx.state === "suspended") sound.ctx.resume();
     el.overlay.hidden = true;
     state.active = true;
+    state.over = false;
     renderStage();
+    trigger();
   }
 
   /* ---------- olaylar ---------- */
-  document.getElementById("start-btn").addEventListener("click", start);
+  el.startBtn.addEventListener("click", start);
 
   document.addEventListener("keydown", (e) => {
     if (!state.active || state.answerLocked) {
-      if (e.key === "Enter" && !el.sheet.hidden) el.sheetBtn.click();
+      if (e.key === "Enter" && !el.sheet.hidden) {
+        e.preventDefault();
+        el.sheetBtn.click();
+      }
+      if (e.key.toLowerCase() === "r" && state.over) restart();
       return;
     }
     const n = parseInt(e.key, 10);
@@ -497,22 +733,46 @@
     }
   });
 
-  /* sahne paralaksı */
+  /* sahne paralaksı (2D yedek sahne için) */
   const hero = document.querySelector(".hero");
-  const rig = document.querySelector(".room");
-  rig.addEventListener("pointermove", (e) => {
+  const room = document.querySelector(".room");
+  room.addEventListener("pointermove", (e) => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const r = rig.getBoundingClientRect();
+    if (document.body.classList.contains("has-3d")) return;
+    const r = room.getBoundingClientRect();
     const dx = (e.clientX - r.left) / r.width - 0.5;
     const dy = (e.clientY - r.top) / r.height - 0.5;
     if (hero) hero.style.transform = "translateX(-50%) translate(" + dx * 14 + "px," + dy * 8 + "px)";
   });
-  rig.addEventListener("pointerleave", () => {
+  room.addEventListener("pointerleave", () => {
     if (hero) hero.style.transform = "";
   });
+
+  /* 3D sahne hazır olduğunda rozeti kapat */
+  function hideBadge() {
+    if (el.sceneBadge) el.sceneBadge.hidden = true;
+  }
+  if (window.ViberScene) hideBadge();
+  else {
+    const timer = setInterval(() => {
+      if (document.body.classList.contains("has-3d") || window.ViberScene) {
+        hideBadge();
+        clearInterval(timer);
+      }
+    }, 400);
+    setTimeout(() => {
+      if (el.sceneBadge && !document.body.classList.contains("has-3d")) {
+        el.sceneBadge.textContent = "2D yedek mod · WebGL yok";
+        setTimeout(hideBadge, 4000);
+      }
+    }, 4500);
+  }
 
   /* ---------- açılış ---------- */
   buildDiagram();
   paintHud("— ms");
+  paintSound();
+  el.bestScore.textContent = nf(state.best);
   el.statStage.textContent = "0 / " + STAGES.length;
+  sync();
 })();
