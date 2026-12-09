@@ -1,4 +1,126 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b18" />
+  <title>Viber 2027 · System Design Arena</title>
+  <meta name="description" content="0'dan 1M RPS'e: üçüncü şahıs 3D sahnede, mimariyi adım adım büyüten system design oyunu." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2338bdf8'/%3E%3Ctext x='32' y='43' font-size='24' font-weight='700' text-anchor='middle' fill='%23061021' font-family='system-ui,sans-serif'%3EV27%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="scene3d.css" />
+</head>
+<body data-mood="idle">
 
+  <div class="aurora" aria-hidden="true">
+    <span class="blob b1"></span>
+    <span class="blob b2"></span>
+    <span class="blob b3"></span>
+  </div>
+
+  <header class="hud">
+    <div class="brand">
+      <span class="logo">V27</span>
+      <div class="brand-text">
+        <strong>Viber 2027</strong>
+        <small>System Design Arena · 3D</small>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat"><span>Aşama</span><strong id="stat-stage">0 / 6</strong></div>
+      <div class="stat"><span>Yük</span><strong id="stat-rps">0 RPS</strong></div>
+      <div class="stat"><span>p99</span><strong id="stat-latency">— ms</strong></div>
+      <div class="stat lives"><span>Can</span><strong id="stat-lives">❤ ❤ ❤</strong></div>
+      <div class="stat score"><span>Skor</span><strong id="stat-score">0</strong></div>
+      <button class="sound-btn" id="btn-sound" type="button" aria-pressed="true" title="Sesi aç/kapat">🔊</button>
+    </div>
+  </header>
+
+  <main class="arena">
+
+    <section class="room" aria-label="Üçüncü şahıs 3D sahne">
+      <canvas id="scene3d" aria-hidden="true"></canvas>
+
+      <div class="scene-badge" id="scene-badge"><i></i>3D sahne yükleniyor</div>
+
+      <!-- 2D yedek sahne: WebGL yoksa ya da CDN'e ulaşılamazsa görünür -->
+      <div class="poster p1" aria-hidden="true"><span>prod</span></div>
+      <div class="poster p2" aria-hidden="true"><span>p99 &lt; 50ms</span></div>
+
+      <div class="rig" id="rig">
+        <div class="bezel">
+          <div class="screen">
+            <div class="screen-bar">
+              <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="path">viber27 · prod · eu-central-1</span>
+              <span class="live"><i></i>live</span>
+            </div>
+
+            <div class="diagram" id="diagram">
+              <svg class="wires" id="wires" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+              <div class="traffic" id="traffic" aria-hidden="true"></div>
+            </div>
+
+            <div class="screen-metrics">
+              <div><span>RPS</span><b id="screen-rps">0</b></div>
+              <div><span>p99</span><b id="screen-p99">—</b></div>
+              <div><span>error</span><b id="screen-err">0.0%</b></div>
+            </div>
+          </div>
+        </div>
+        <div class="stand-neck" aria-hidden="true"></div>
+        <div class="stand-base" aria-hidden="true"></div>
+      </div>
+
+      <svg class="hero" viewBox="0 0 420 330" role="img" aria-label="Mühendis, koltukta arkadan görünüyor">
+        <g class="chair" aria-hidden="true">
+          <rect x="92" y="188" width="236" height="140" rx="28" fill="#0a1020" stroke="#1b2742" stroke-width="2" />
+          <rect x="118" y="158" width="184" height="56" rx="20" fill="#0e1628" stroke="#1b2742" stroke-width="1.5" />
+          <rect x="206" y="300" width="10" height="26" rx="4" fill="#0e1628" />
+        </g>
+        <g class="body">
+          <path d="M118 226c0-44 40-70 92-70s92 26 92 70v72H118z" fill="#1a2540" />
+          <path d="M118 226c0-44 40-70 92-70s92 26 92 70" fill="none" stroke="#2b3c63" stroke-width="3" />
+          <path d="M170 168q40 32 80 0" fill="none" stroke="#2b3c63" stroke-width="6" stroke-linecap="round" />
+          <path d="M118 262h184" stroke="#22304f" stroke-width="2" />
+        </g>
+        <g class="arm arm-l"><rect x="102" y="232" width="38" height="90" rx="19" fill="#1a2540" stroke="#2b3c63" stroke-width="2" /></g>
+        <g class="arm arm-r"><rect x="280" y="232" width="38" height="90" rx="19" fill="#1a2540" stroke="#2b3c63" stroke-width="2" /></g>
+        <g class="head">
+          <rect x="200" y="142" width="26" height="34" rx="12" fill="#b87d59" />
+          <ellipse cx="212" cy="118" rx="43" ry="44" fill="#d9a17f" />
+          <path d="M169 116c0-30 19-50 43-50s43 20 43 50v18c0 15-19 22-43 22s-43-7-43-22z" fill="#2a1c15" />
+          <path d="M169 122c8 6 20 9 43 9s35-3 43-9" fill="none" stroke="#1e140f" stroke-width="3" opacity="0.7" />
+          <path d="M160 112a52 52 0 0 1 104 0" fill="none" stroke="#0d1424" stroke-width="11" stroke-linecap="round" />
+          <rect x="150" y="104" width="21" height="40" rx="10" fill="#0b1224" stroke="#334155" stroke-width="2" />
+          <rect x="253" y="104" width="21" height="40" rx="10" fill="#0b1224" stroke="#334155" stroke-width="2" />
+          <circle class="led" cx="161" cy="124" r="3" fill="#38bdf8" />
+        </g>
+        <g class="sweat" aria-hidden="true">
+          <path d="M262 96c6 10 10 15 10 21a10 10 0 0 1-20 0c0-6 4-11 10-21z" fill="#7dd3fc" opacity="0.85" />
+        </g>
+      </svg>
+
+      <div class="desk" aria-hidden="true">
+        <div class="desk-top"></div>
+        <div class="kb"></div>
+        <div class="mug"></div>
+      </div>
+
+    </section>
+
+    <aside class="panel" aria-live="polite">
+      <span class="streak-pill" id="streak-pill" hidden>🔥 seri x2</span>
+      <div class="chip" id="stage-chip">0 RPS</div>
+      <h1 id="stage-title">Sistem boşta</h1>
+      <p id="stage-desc">Kimse yok. Bütün grafikler düz, CPU %3. İlk kullanıcılar gelmek üzere.</p>
+      <div class="bottleneck">
+        <span>Darboğaz</span>
+        <strong id="stage-bn">—</strong>
+      </div>
       <div class="bonus" id="bonus-wrap" data-state="idle">
         <div class="bonus-top">
           <span>Hız bonusu</span>
@@ -9,3 +131,39 @@
         </div>
         <small id="bonus-note">Her aşama 25 sn · sonra hız bonusu sıfırlanır</small>
       </div>
+      <div class="options" id="options"></div>
+    </aside>
+
+  </main>
+
+  <div class="sheet" id="sheet" hidden>
+    <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <span class="sheet-tag" id="sheet-tag">sonuç</span>
+      <h2 id="sheet-title"></h2>
+      <p id="sheet-text"></p>
+      <p class="note" id="sheet-note"></p>
+      <p class="score-line" id="sheet-score" hidden></p>
+      <button class="btn primary" id="sheet-btn" type="button">Devam</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="overlay">
+    <div class="overlay-card">
+      <span class="overline">Viber 2027 · System Design Arena</span>
+      <h1>0'dan 1M RPS'e</h1>
+      <p>Üçüncü şahıs 3D sahnede, arkadan görünen bir mühendisin omzundan izliyorsun. Önündeki monitör prod mimarisi. Her aşamada trafik artar, bir darboğaz çıkar; dört seçenekten doğru olanı seçersin. Hızlı ve üst üste doğru cevaplar skoru büyütür, yanlış seçim bir can götürür.</p>
+      <ul class="rules">
+        <li><b>6 aşama</b> · 1K → 1M RPS</li>
+        <li><b>3 can</b> · yanlışta nedenini açıklar</li>
+        <li><b>Seri + hız</b> · skoru çarpar</li>
+        <li><b>Klavye</b> · 1–4 ile seç</li>
+      </ul>
+      <button class="btn primary" id="start-btn" type="button">Sistemi başlat</button>
+      <small class="foot">En iyi skor: <b id="best-score">0</b> · WebGL sahne, yedek 2D mod</small>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+  <script type="module" src="scene3d.js"></script>
+</body>
+</html>
