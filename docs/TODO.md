@@ -21,7 +21,9 @@ Sıralama: oyuncu deneyimini en çok etkileyen iş önce. Her madde "bitti" say�
 
 ## Sırada (P1)
 
-- [ ] Aşama başına süre çubuğu: 25 saniyeden sonra hız bonusu sıfırlanır (görsel baskı)
+- [x] Aşama başına süre çubuğu: 25 saniyeden sonra hız bonusu sıfırlanır (görsel baskı)
+  - Panelde + monitörde canlı bar; 8 sn altı kırmızıya döner, 25 sn dolunca "bitti · +0".
+  - Hız bonusu formülü: `round(60 × (1 − geçen / 25))` — 25 sn sonra 0.
 - [ ] "Neden yanlış" karşılaştırması: seçilen seçeneğin mimaride neyi bozduğunu ekranda kırmızı kesikli hatla göster
 - [ ] Serbest mod: doğru cevap verilince mimariye 2 alternatif daha sunulsun, oyuncu bütçeye göre seçsin
 - [ ] Mobilde 3D sahne için kalite düğmesi (gölge/pixel ratio) ve batarya dostu 30 FPS modu
