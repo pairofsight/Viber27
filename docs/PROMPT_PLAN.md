@@ -1,56 +1,63 @@
-# Plan · Viber 2027 System Design Arena
+# Viber 2027 · Ürün ve Teknik Prompt Planı
 
-## 1. Ürün kararı
+## Ürün hedefi
 
-| Soru | Karar | Neden |
-|------|-------|-------|
-| Ne? | System design mülakatı temalı, üçüncü şahıs bakışlı tarayıcı oyunu | Konu öğretici, oynanış tek cümlede anlatılabiliyor |
-| Kime? | Yazılım mülakatına hazırlanan geliştiriciler | Aşamalar gerçek darboğaz sırasını izliyor |
-| Nerede çalışır? | Tek `index.html` + CSS + JS, build yok | Dağıtım kolay, GitHub Pages'te doğrudan çalışır |
-| Neden framework yok? | Oyun tek ekran; sahne ve animasyon CSS ile yeterli | Sıfır bağımlılık, anında açılış |
+System design mülakatı kavramlarını, oyuncunun servisleri katmanlara yerleştirip
+bağladığı ve kapasite/bütçe kısıtları altında canlı trafiği yönettiği 3B bir
+tarayıcı simülasyonuyla öğretmek. Oyun 3.500 RPS'ten 1M RPS'e ilerler; tek bir
+topolojiyi ezberletmek yerine gecikme, başarı oranı, kapasite ve maliyet
+sonuçlarını görünür kılar.
 
-## 2. Oyun döngüsü
+## Katmanlı prompt zinciri
 
-1. Aşama başlar: yük, p99 ve darboğaz gösterilir.
-2. Oyuncu dört seçenekten birini seçer.
-3. Doğruysa mimari ekranına düğüm/bağlantı eklenir, mülakat notu çıkar, sonraki aşama gelir.
-4. Yanlışsa can gider, neden açıklanır, aynı aşama tekrar denenir.
-5. 6. aşama çözülünce oyun biter; 3 can biterse sistem çöker.
+### P1 · System designer — öğrenme ve simülasyon
 
-## 3. Prompt zinciri
+> Her aşamaya gerçek bir darboğaz, ölçülebilir trafik profili, bütçe, çözüm
+> kriteri ve kısa bir öğrenme notu tanımla. Trafiği mimari kenarlar boyunca
+> yönlendir; bileşen kapasitesi, kuyruk, gecikme ve maliyeti deterministik olarak
+> hesapla. Birden fazla geçerli mimariye izin ver.
 
-**P1 — İskelet**
-> Üçüncü şahıs bakışlı bir sahne kur: arkadan görünen mühendis, önünde prod mimarisi ekranı, sağda karar paneli.
+### P2 · Backend designer — alan modeli
 
-**P2 — Oyun durumu**
-> Altı aşama tanımla (1K → 1M RPS). Her aşamada başlık, açıklama, darboğaz, dört seçenek, doğru cevap ve mülakat notu olsun.
+> Simülasyonu DOM ve Three.js'ten bağımsız, sıkı tipli TypeScript modülü olarak
+> kur. Düğümleri, kenarları, aşamaları ve oyun durumunu ayrı tiplerle tanımla.
+> Sabit zaman adımıyla çalışan `tick(dt)` API'si ve kapasiteyi, bütçeyi, aşama
+> kazanımını test eden Vitest regresyon testleri ekle.
 
-**P3 — Mimari ekranı**
-> Düğümleri ve bağlantıları veri olarak tut. Doğru cevap yeni düğüm/bağlantı açsın; kilitli düğümler soluk dursun.
+### P3 · Senior UI designer — HUD ve kontrol yüzeyi
 
-**P4 — Görsel dil**
-> Koyu neon, cam panel, Space Grotesk, yumuşak gölgeler. Hareket: düğüm pop, hat çizimi, trafik noktaları, karakter nefes alma.
+> RPS, başarı oranı, p95 gecikme, bütçe, can ve aşama kararlılığını okunaklı HUD
+> öğeleriyle göster. Bileşen paleti, seçili düğüm denetçisi, ipucu, aşama
+> geçişleri ve hata/kazanma durumları klavye ve dokunmatik girişle kullanılabilsin.
 
-**P5 — Geri bildirim**
-> Doğruda karakter sevinir ve p99 düşer; yanlışta ekran titrer, can azalır ve neden açıklanır.
+### P4 · Senior web designer — görsel sistem ve erişilebilirlik
 
-**P6 — Erişilebilirlik**
-> Klavye ile oynanabilsin, `prefers-reduced-motion` desteklensin, mobilde tek kolon düzene geçilsin.
+> Koyu, sinematik Liquid Glass görsel sistemi; güçlü tipografik hiyerarşi,
+> katmanlara göre renk kodlaması ve servis işaretleri oluştur. Mobil güvenli
+> alanları kullan; portre ekranda mimarinin tüm katmanlarını kadraja sığdır.
+> `prefers-reduced-motion`, WebGL başlatma hatası geri bildirimi ve düşük güçlü
+> cihazlar için hafifletilmiş render ayarlarını destekle.
 
-## 4. Yol haritası
+### P5 · 3B sahne ve hareket tasarımı
 
-- [x] Aşama verisi ve dört seçenekli karar döngüsü
-- [x] Mimari ekranında düğüm/bağlantı açılımı
-- [x] Üçüncü şahıs sahne ve karakter durumları (panik, sevinç, çöküş)
-- [x] Mobil düzen ve reduced-motion
-- [ ] Serbest mod: her aşamada sürükle-bırak mimari kurma
-- [ ] Trafik simülasyonu: kapasite/kuyruk hesabı, tek doğru cevap yerine eşik kontrolü
-- [ ] Ses efektleri (başarı, hata, çöküş)
-- [ ] Skor tablosu ve paylaşılabilir sonuç kartı
-- [ ] Vite + TypeScript'e taşıma, aşamaları ayrı modüllere bölme
+> Three.js ile prosedürel mühendis karakteri, holografik mimari katmanları,
+> servis kartları, Bezier bağlantıları ve akan trafik parçacıkları çiz. Yük
+> durumunu renk/parıltıyla, yerleştirmeyi halka efektiyle, aşama sonucunu
+> karakter animasyonu ve konfetiyle anlat. Animasyonları tek ana döngüde yönet.
 
-## 5. Doğrulama notları
+### P6 · Kalite ve yayın
 
-- `node --check game.js` ile sözdizimi kontrol edildi.
-- Sayfa yerel sunucuda açılıp HTML/CSS/JS'in 200 döndüğü doğrulandı.
-- Oynanış tarayıcıda uçtan uca denenmedi; denge (p99, can sayısı) ayar isteyebilir.
+> Vite geliştirme sunucusu, katı TypeScript derlemesi ve Vitest testlerini
+> çalıştır. Masaüstü ve mobil görünümü tarayıcıda doğrula; başlangıç, bileşen
+> yerleştirme/bağlama, ölçekleme, simülasyon, kazanma ve yeniden başlatma
+> akışlarını uçtan uca dene. Kurulum ve çalıştırma adımlarını README'de tut.
+
+## Mevcut mimari
+
+- `src/sim.ts`: saf oyun/simülasyon motoru.
+- `src/constants.ts` ve `src/types.ts`: aşama, bileşen ve alan tanımları.
+- `src/scene.ts`, `src/player.ts`, `src/vfx.ts`, `src/logos.ts`: Three.js sahnesi
+  ve görsel efektler.
+- `src/input.ts`, `src/ui.ts`, `src/audio.ts`: giriş, arayüz ve ses.
+- `src/main.ts`: uygulama başlangıcı ve tek render/simülasyon döngüsü.
+- `tests/sim.test.ts`: aşama çözümleri ve başarısız mimariler için regresyonlar.

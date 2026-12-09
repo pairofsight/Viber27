@@ -1,46 +1,51 @@
 # Viber 2027 · TODO
 
-Sıralama: oyuncu deneyimini en çok etkileyen iş önce. Her madde "bitti" sayılmadan
-önce tarayıcıda gerçekten oynanmış olmalı.
+## Tamamlandı
 
-## Şimdi (v2 · 3D)
+- [x] Vite + TypeScript + Three.js uygulama iskeletine taşıma
+- [x] DOM'dan bağımsız, sabit zaman adımlı kapasite/akış simülasyonu
+- [x] 6 mimari katman ve 8 aşama için başarı/başarısızlık regresyon testleri
+- [x] Prosedürel 3B karakter, katmanlar, servis düğümleri ve trafik efektleri
+- [x] Fare/dokunmatik sürükle-bırak, bağlantı çizme ve düğüm ölçekleme
+- [x] Mobil yerleşim, güvenli alanlar ve hareket azaltma tercihi
+- [x] Portre ekranda altı mimari katman arasında bağlantı kurmaya yetecek kamera kadrajı
+- [x] Three.js yükleme hatası için görünür geri bildirim
+- [x] Düğüm denetçisine iki dokunuşla bağlantı kurma akışı ve geniş dokunma hedefleri ekleme
+- [x] Mühendis avatarını saç, yüz profili, kulaklık, kapüşonlu üst ve eklemli kollarla yenileme
+- [x] Mimari katman başlıklarını daha büyük, kontrastlı ve uzun etiketlerde sığacak hale getirme
+- [x] Servis paleti ile görev penceresine erişilebilir aç/kapa kontrolleri ekleme
+- [x] Trafik parçacıklarına yumuşak iz, hız ve yük rengi ekleme
+- [x] Trafik efektleri için hareket ve boş bağlantı testleri ekleme
+- [x] Masaüstü ve mobil tarayıcıda bağlantı, panel ve yerleşim akışlarını doğrulama
 
-- [x] Three.js ile 3D oda: masa, monitör, klavye, kupa, neon ışıklar
-- [x] Prosedürel karakter: sırtı dönük mühendis, kulaklık, yazma animasyonu
-- [x] Monitör ekranı = canlı mimari dokusu (canvas texture, düğüm/kenar/metrik)
-- [x] Trafik noktaları ekranın önünde 3B akıyor
-- [x] Ruh hâli sistemi: idle / panic (titreme + ter) / happy (kol kaldırma + zıplama) / dead (öne çökme)
-- [x] Kamera paralaksı, ışık yoğunluğu ve ekran parlaması ruh hâline bağlı
-- [x] WebGL yoksa veya CDN'e ulaşılamazsa 2D yedek sahne + oynanabilir oyun
-- [x] Düşük FPS koruması: pixel ratio 1'e, gölgeler kapalıya düşer
-- [x] `prefers-reduced-motion`: titreme/paralaks kapalı
-- [x] Skor + seri çarpanı + hız bonusu, en iyi skor `localStorage`'da
-- [x] Oyun sonu (3. hata) ekranı, `R` ile yeniden başlatma
-- [x] WebAudio ile dosyasız ses efektleri ve sessize alma düğmesi
-- [x] Klavye ile oynanış (1–4, Enter), odak yönetimi, `aria-live`
+## Sonraki işler
 
-## Sırada (P1)
+### P1 · Oynanış ve erişilebilirlik
 
-- [x] Aşama başına süre çubuğu: 25 saniyeden sonra hız bonusu sıfırlanır (görsel baskı)
-  - Panelde + monitörde canlı bar; 8 sn altı kırmızıya döner, 25 sn dolunca "bitti · +0".
-  - Hız bonusu formülü: `round(60 × (1 − geçen / 25))` — 25 sn sonra 0.
-- [ ] "Neden yanlış" karşılaştırması: seçilen seçeneğin mimaride neyi bozduğunu ekranda kırmızı kesikli hatla göster
-- [ ] Serbest mod: doğru cevap verilince mimariye 2 alternatif daha sunulsun, oyuncu bütçeye göre seçsin
-- [ ] Mobilde 3D sahne için kalite düğmesi (gölge/pixel ratio) ve batarya dostu 30 FPS modu
-- [ ] `?seed=` ile aşama sırası karıştırma (tekrar oynanabilirlik)
+- [ ] Yanlış topolojide darboğazı vurgula; düğüm başına kuyruk ve gecikme
+  görünümünü açıklayıcı hale getir.
+- [ ] Klavye ile düğüm seçme, yerleştirme ve bağlantı kurma akışlarını ekle.
+- [ ] Mobilde render kalitesi ve 30 FPS güç tasarrufu seçeneği sun.
+- [ ] Aşama başlangıcında ve sonuç ekranında odak yönetimini tamamla.
 
-## Sonra (P2)
+### P2 · İçerik ve tekrar oynanabilirlik
 
-- [ ] Gerçek trafik simülasyonu: her düğümün kuyruk uzunluğu ve p99'u hesaplanıp ekranda canlı grafik
-- [ ] Yanlış kararın 10 saniyelik "olay kaydı" (log akışı) olarak gösterilmesi
-- [ ] Skor tablosu: aynı tarayıcıdaki en iyi 10 tur, isim + tarih
-- [ ] Ses tasarımı: ortam uğultusu, klavye tuş sesleri, alarm
-- [ ] Vite + TypeScript'e taşıma, üç modülü (oyun/sahne/UI) ayrı paketlere bölme
-- [ ] Erişilebilirlik turu: klavye tuzağı yok, kontrast AA, ekran okuyucu senaryosu
-- [ ] GitHub Pages workflow: her `main` push'unda otomatik yayın
+- [ ] Serbest mod ve alternatif mimari hedefleri ekle.
+- [ ] Tutarlı hash, circuit breaker ve CAP trade-off'ları için etkileşimli
+  açıklamaları derinleştir.
+- [ ] Yerel en iyi skorlar ve paylaşılabilir tur özeti ekle.
+- [ ] `?seed=` ile tekrarlanabilir trafik ve aşama varyasyonları ekle.
 
-## Bilinen sınırlar
+### P3 · Görsel kalite ve dağıtım
 
-- Three.js CDN'den gelir; tamamen çevrimdışı kullanım için `vendor/three.module.js` gerekir.
-- 3D sahne testleri görsel; otomatik regresyon testi yok.
-- Skor formülü aşama zorluğunu değil yalnızca doğruluk/hız/seriyi ödüllendirir.
+- [ ] Gerçek cihazlarda mobil/WebGL performans ve görsel QA yap.
+- [ ] GitHub Pages dağıtım iş akışı ekle.
+- [ ] Performans profili ve bellek temizliği testlerini ekle.
+
+## Avatar araştırması
+
+- [Quaternius Asset License](https://quaternius.com/license.html) oyunlara ve uygulamalara ticari
+  kullanım izni veriyor; tek başına varlık olarak yeniden dağıtımı yasaklıyor. Bu projeye uygun,
+  oturur pozda ve kulaklıklı bir profil doğrulanamadığı için harici model eklenmedi.
+- Sahnedeki avatar Three.js ile üretilmeye devam ediyor; bu sayede oyun çevrimdışı çalışabiliyor ve
+  uzak model yükleme hatasına bağımlı olmuyor.

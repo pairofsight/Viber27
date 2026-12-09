@@ -1,78 +1,59 @@
-![Viber27](banner.svg)
+# Viber27 · 0 → 1M RPS · 3D Mimari Stüdyosu
 
-# Viber 2027 · System Design Arena
+Sistem tasarımı (System Design) mülakat kavramlarını **0'dan 1.000.000 RPS'e** ölçeklenen interaktif bir 3B mimari simülasyon oyunu üzerinden öğreten Vite + TypeScript + Three.js web uygulaması.
 
-Üçüncü şahıs 3D sahnede geçen bir **system design interview oyunu**. Arkadan gördüğün
-mühendisin omzundan monitöre bakıyorsun: sıfırdan başlayan bir prod mimarisini
-**0 → 1M RPS**'e taşıyorsun. Her aşamada trafik artar, yeni bir darboğaz çıkar ve
-dört karardan birini verirsin.
+## Özellikler
 
-Doğru karar ekrandaki mimariye yeni bir düğüm ekler; yanlış karar bir can götürür ve
-neden yanlış olduğunu açıklar. Üç can biterse sistem çöker.
+- **Üçüncü Şahıs 3B Stüdyo Sahnesi (Three.js):** Önünde 6 holografik mimari katmanı bulunan masada çalışan prosedürel 3B mühendis (yük durumuna göre hızlanan yazma animasyonu, stres göstergesi, zafer ve kesinti tepkileri).
+- **6 Mimari Katman & 11 Bileşen:**
+  1. **Kullanıcı** (`Kullanıcılar`)
+  2. **Edge** (`CDN`, `Rate Limiter`)
+  3. **Gateway** (`Load Balancer`)
+  4. **Compute** (`API Servisi` — yatay `×k` ve dikey `⬆` ölçekleme)
+  5. **Cache · Kuyruk · CB** (`Redis Cache`, `Kafka`, `Consistent Hash`, `Circuit Breaker`)
+  6. **Veri** (`Postgres`, `Read Replica`)
+- **8 Aşamalı İlerleme & System Design Primer Notları:**
+  1. **Sabah trafiği (3.500 RPS):** Dikey / yatay API ölçekleme
+  2. **Okuma dalgası (9.000 RPS):** Cache-aside (Redis)
+  3. **Sharding (30.000 RPS):** DB sharding & Read Replica
+  4. **Bot saldırısı (24.000 RPS, %40 bot):** Rate Limiter (429 erken reddetme)
+  5. **Yazma sıçraması (12.000 RPS · 2× spike):** Kafka kuyruk tamponlaması
+  6. **Hot shard (30.000 RPS · skew):** Consistent Hashing yönlendirmesi
+  7. **Circuit breaker (8.000 RPS · periyodik DB yavaşlaması):** Hızlı fallback & cascading failure önleme
+  8. **Final: 1M RPS (1.000.000 RPS):** Tüm katmanlar bütçe kısıtı altında birlikte
+- **Canlı Kapasite & Akış Simülasyonu:** Saniyede 10 adımda (`tick(0.1)`) yönlendirme, p95 gecikme, başarı oranı, maliyet ve Kafka kuyruk doluluğu hesaplanır.
+- **Liquid Glass Arayüz & Mobil Uyumluluk:** `Space Grotesk` tipografi, duyarlı mobil güvenli alan boşlukları (`env(safe-area-inset-*)`), portre ekranda altı katmanı kadraja alan kamera, dokunmatik sürükle-bırak ve Web Audio prosedürel ses efektleri.
 
-## Oynanış
+## Mimari & Klasör Yapısı
 
-| Aşama | Yük | Darboğaz | Doğru karar |
-| ----- | --- | -------- | ----------- |
-| 1 | 1K RPS | Tek API, CPU %95 | Dikey ölçekleme |
-| 2 | 10K RPS | Tekrarlı okuma | Redis cache |
-| 3 | 100K RPS | Tek pod tavanı | Load balancer + yatay pod |
-| 4 | 250K RPS | Okuma/yazma ayrımı | Read replica + Kafka |
-| 5 | 600K RPS | Kıtalar arası gecikme | CDN + edge cache |
-| 6 | 1M RPS | Sıcak shard | Sharding + autoscaling |
-
-- **Can:** 3. Yanlışta aynı aşamayı tekrar denersin.
-- **Skor:** doğru karar 100 puan; hızlı cevap +60'a kadar hız bonusu, üst üste doğru
-  cevap serisi +%50'lik çarpan ekler. En iyi skor tarayıcıda saklanır.
-- **Klavye:** `1`–`4` seçim, `Enter` devam, oyun bittiğinde `R` yeniden başlat.
-- **Ses:** WebAudio ile üretilir, sağ üstteki düğmeyle kapatılır.
-
-## 3D sahne
-
-- **Three.js** ile prosedürel oda: masa, monitör, klavye, kupa, koltuk, neon ışıklar.
-- Monitör ekranı bir **canvas dokusu**: canlı mimari, trafik hatları ve metrikler.
-  Doğru kararda yeni düğüm ekranda yeşil vurguyla belirir.
-- Trafik noktaları ekranın önünde 3B akar; yük arttıkça hızlanır.
-- Karakterin ruh hâli: `idle` nefes, `panic` titreme + ter, `happy` kollar yukarı,
-  `dead` öne çökme. Kamera hafif paralaks yapar.
-- Sahne yüklenemezse (WebGL yok, CDN kapalı) **2D yedek sahne** devreye girer ve
-  oyun aynen oynanır.
-- Düşük FPS'te pixel ratio düşer, gölgeler kapanır; `prefers-reduced-motion`
-  açıksa titreme ve paralaks devre dışı kalır.
-
-## Dosyalar
-
-```
-index.html      sahne, HUD, karar paneli, başlangıç ve sonuç ekranları
-styles.css      tema, cam paneller, 2D yedek sahne, animasyonlar
-scene3d.css     3D tuval + HUD ekleri (styles.css'in üzerine ince katman)
-game.js         oyun mantığı: aşamalar, skor, ses, klavye, sonuç ekranları
-scene3d.js      Three.js sahnesi, monitör dokusu, karakter animasyonları
-docs/TODO.md    öncelikli yol haritası ve bilinen sınırlar
-docs/PROMPT_PLAN.md  ürün kararları ve aşama tasarımı
-banner.svg      README görseli
+```text
+├── index.html          # Vite giriş sayfası & Liquid Glass HUD yerleşimi
+├── package.json        # Three.js, Vite, TypeScript, Vitest
+├── tsconfig.json       # Katı TypeScript yapılandırması
+├── vite.config.ts
+├── src/
+│   ├── types.ts        # Paylaşılan tipler (SimNode, SimEdge, Stage, NodeTypeId)
+│   ├── constants.ts    # 6 katman, 11 bileşen tanımı, 8 aşama parametreleri
+│   ├── sim.ts          # DOM'dan bağımsız simülasyon ve yönlendirme motoru (Game)
+│   ├── logos.ts        # Vektör servis logoları ve 3B düğüm kartı canvas çizimi
+│   ├── vfx.ts          # Parçacıklar, kıvılcımlar, halkalar ve Bezier eğri yardımcıları
+│   ├── player.ts       # Prosedürel 3B mühendis karakteri
+│   ├── scene.ts        # Three.js 3B sahne, katman panelleri, düğümler, bağlantılar
+│   ├── input.ts        # Fare ve dokunmatik raycasting, sürükle-bırak, bağlama
+│   ├── audio.ts        # Web Audio API prosedürel ses sentezleyici
+│   ├── ui.ts           # HUD, görev kartı, düğüm inspektörü, bildirimler, modallar
+│   ├── style.css       # Liquid Glass tasarım, mobil kurallar, reduced-motion
+│   └── main.ts         # Ana döngü, WebGL hata yakalama ve modül orkestrasyonu
+└── tests/
+    └── sim.test.ts     # 8 aşama için 14 otomatik Vitest regresyon testi
 ```
 
-## Çalıştırma
-
-Build yok, kurulum yok. Depoyu klonlayıp `index.html`'i açabilirsin; modül ve doku
-yüklemesi için basit bir sunucu daha rahat olur:
+## Kurulum ve Çalıştırma
 
 ```bash
-python3 -m http.server 3000
-# http://localhost:3000
+npm install
+npm run dev      # Geliştirme sunucusu (http://localhost:5173)
+npm test         # 14 Vitest simülasyon testi
+npm run build    # TypeScript tip kontrolü (tsc -b) + üretim derlemesi (dist/)
+npm run preview  # Üretim derlemesini önizleme
 ```
-
-## Teknik notlar
-
-- Oyun mantığı DOM'da; 3D sahne `ViberBus` üzerinden `sync` olayı ile beslenir.
-  `window.ViberSnapshot()` mevcut durumu döndürür, sahne açılırken kendini bu
-  snapshot ile eşitler.
-- Tek harici bağımlılık Three.js (CDN, ES module). Tamamen çevrimdışı kullanım için
-  `three.module.js` dosyasını `vendor/` altına alıp import yolunu değiştirmek yeterli.
-- Erişilebilirlik: klavyeyle tam oynanış, `aria-live` panel, odak yönetimi,
-  sonuç ekranı `role="dialog"`.
-- Test: `node --check` ile sözdizimi, gerçek tarayıcıda uçtan uca oynanış
-  (6 aşama, oyun sonu, yeniden başlatma, mobil ve 2D yedek mod).
-
-Yol haritası: [docs/TODO.md](docs/TODO.md)
