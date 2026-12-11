@@ -23,7 +23,8 @@ function setupCustomization(studio: StudioScene): void {
   const hairStyle = document.getElementById('hairStyleSelect') as HTMLSelectElement | null;
   const hairColor = document.getElementById('hairColorSelect') as HTMLSelectElement | null;
   const skinTone = document.getElementById('skinToneSelect') as HTMLSelectElement | null;
-  if (!button || !panel || !close || !outfit || !hairStyle || !hairColor || !skinTone) return;
+  const headset = document.getElementById('headsetSelect') as HTMLSelectElement | null;
+  if (!button || !panel || !close || !outfit || !hairStyle || !hairColor || !skinTone || !headset) return;
 
   const apply = (): void => {
     const options: Partial<PlayerCustomization> = {
@@ -31,6 +32,7 @@ function setupCustomization(studio: StudioScene): void {
       hairStyle: hairStyle.value as PlayerCustomization['hairStyle'],
       hairColor: hairColor.value as PlayerCustomization['hairColor'],
       skinTone: skinTone.value as PlayerCustomization['skinTone'],
+      headset: headset.value as PlayerCustomization['headset'],
     };
     studio.setPlayerCustomization(options);
   };
@@ -42,7 +44,7 @@ function setupCustomization(studio: StudioScene): void {
 
   button.addEventListener('click', () => setOpen(!panel.classList.contains('on')));
   close.addEventListener('click', () => setOpen(false));
-  for (const select of [outfit, hairStyle, hairColor, skinTone]) {
+  for (const select of [outfit, hairStyle, hairColor, skinTone, headset]) {
     select.addEventListener('change', apply);
   }
   apply();
