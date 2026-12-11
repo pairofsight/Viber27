@@ -35,6 +35,22 @@ export class InputController {
     return this.game.N.find(n => Math.abs(x - n.x) <= 76 && Math.abs(y - n.y) <= 42);
   }
 
+  /** Nearest valid target for a released cable, so a drop near a card still connects. */
+  private snapTarget(x: number, y: number, from: SimNode, reach = 130): SimNode | undefined {
+    let best: SimNode | undefined;
+    let bestDistance = reach;
+    for (const node of this.game.N) {
+      if (node === from || node.t === 'client') continue;
+      if (this.game.E.some(edge => edge.a === from && edge.b === node)) continue;
+      const distance = Math.hypot(x - node.x, y - node.y);
+      if (distance < bestDistance) {
+        best = node;
+        bestDistance = distance;
+      }
+    }
+    return best;
+  }
+
   private addInOpenSlot(type: NodeTypeId): void {
     const x = LX[LY[type]];
     for (const y of [270, 150, 390, 110, 430, 190, 350]) {
@@ -99,7 +115,12 @@ export class InputController {
           this.game.connect(source, hit);
           audio.play('link');
           this.select(hit);
-          this.cb.onToast(`Connection created: <b>${TY[source.t].n}</b> → <b>${TY[hit.t].n}</b>`);
+          // Keep the cable source on the new node so a chain of links needs no extra clicks.
+          this.linkFrom = hit;
+          this.studio.renderer.domElement.classList.add('connection-mode');
+          this.cb.onToast(
+            `Link added: <b>${TY[source.t].n}</b> → <b>${TY[hit.t].n}</b>. Tap the next target, or press Esc.`
+          );
         } else {
           this.select(source);
           this.cb.onToast(
@@ -153,25 +174,34 @@ export class InputController {
     canvas.addEventListener('pointerup', e => {
       const pt = this.studio.screenToBoard(e.clientX, e.clientY);
       if (this.draftLink) {
-        const target = this.hitNode(pt.x, pt.y);
+        const from = this.draftLink.from;
+        const direct = this.hitNode(pt.x, pt.y);
+        const target =
+          direct && direct !== from && direct.t !== 'client'
+            ? direct
+            : this.snapTarget(pt.x, pt.y, from);
         if (
           target &&
-          target !== this.draftLink.from &&
           target.t !== 'client' &&
-          !this.game.E.some(edge => edge.a === this.draftLink!.from && edge.b === target)
+          !this.game.E.some(edge => edge.a === from && edge.b === target)
         ) {
-          const advice = this.game.connectionAdvice(this.draftLink.from, target);
+          const advice = this.game.connectionAdvice(from, target);
           if (advice) {
             this.cb.onToast(`⚠️ ${advice.problem} <b>Suggestion:</b> ${advice.suggestion}`);
           }
-          this.game.connect(this.draftLink.from, target);
+          this.game.connect(from, target);
           audio.play('link');
           this.select(target);
+          this.linkFrom = target;
+          this.studio.renderer.domElement.classList.add('connection-mode');
+          this.cb.onToast(
+            `Link added: <b>${TY[from.t].n}</b> → <b>${TY[target.t].n}</b>. Tap the next target, or press Esc.`
+          );
         }
         this.draftLink = null;
       }
       this.movingNode = null;
-      this.studio.renderer.domElement.classList.remove('connection-mode');
+      if (!this.linkFrom) this.studio.renderer.domElement.classList.remove('connection-mode');
     });
 
     canvas.addEventListener('pointercancel', () => {
@@ -237,6 +267,15 @@ export class InputController {
     });
 
     window.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && this.linkFrom) {
+        this.clearLinkMode();
+        this.cb.onToast('Connection mode closed.');
+        return;
+      }
+      if ((e.key === 'c' || e.key === 'C') && this.selected && !this.linkFrom) {
+        this.startLinkFrom(this.selected);
+        return;
+      }
       if ((e.key === 'Delete' || e.key === 'Backspace') && this.selected && this.selected.t !== 'client') {
         this.game.removeNode(this.selected);
         this.select(null);
