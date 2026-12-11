@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Viber 27 · System Design Studio</title>
+    <meta name="description" content="Viber 27: build a system architecture in 3D and survive from the first users to one million requests per second." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -14,7 +15,7 @@
   <body>
     <div id="boot">
       <i></i>
-      <div>Loading the 3D Architecture Studio…</div>
+      <div>Loading Viber 27…</div>
       <div id="bootErr">
         The 3D scene cannot open on this device (WebGL may be unavailable). Update the browser or
         open it on another device.
@@ -28,7 +29,7 @@
       class="god-mode"
       type="button"
       aria-pressed="false"
-      title="Disable budget enforcement and force the system to fail"
+      title="Turn the budget off and force the system to fail without losing lives"
     >GODMODE</button>
 
     <button
@@ -79,6 +80,13 @@
           <option value="deep">Deep</option>
         </select>
       </label>
+      <label>
+        <span>Headset</span>
+        <select id="headsetSelect">
+          <option value="on">On</option>
+          <option value="off">Off</option>
+        </select>
+      </label>
     </div>
 
     <div class="top">
@@ -104,6 +112,7 @@
       <h2 id="tt"></h2>
       <p id="pp"></p>
       <div class="bd" id="brief-body">
+        <ul class="crit" id="crit"></ul>
         <div class="sus-wrap" id="susWrap">
           <small id="susTxt">Stability: 0.0 / 8 sec</small>
           <div class="bar"><i id="susBar"></i></div>
@@ -115,9 +124,8 @@
           <button id="mu" title="Mute or unmute">🔊</button>
         </div>
         <p class="hint">
-          Select a component or drag it to a layer. To connect, select a node, press “Start connection,”
-          and tap the target. Drag from either node port for a faster direct connection; tap a connection
-          line to remove it.
+          Drag a service from the palette onto a layer. To connect, drag from a node port, or select a
+          node and tap the target. After a link, keep tapping to chain more targets; Esc cancels.
         </p>
       </div>
     </div>
