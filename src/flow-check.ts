@@ -104,11 +104,11 @@ export function checkFlow(game: Game): FlowIssue[] {
   }
 
   const apiNodes = game.N.filter(node => node.t === 'api');
-  const hasLoadBalancer = game.N.some(node => node.t === 'lb' || node.t === 'apigw');
+  const hasLoadBalancer = game.N.some(node => node.t === 'lb');
   if (apiNodes.length === 1 && apiNodes[0].k === 1 && !hasLoadBalancer) {
     issues.push({
       level: 'suggestion',
-      title: 'Single API instance is a single point of failure',
+      title: 'One API instance is a single point of failure',
       why: 'If that single server goes down, everything stops and capacity hits a hard ceiling.',
       fix: 'Consider scaling horizontally behind a traffic distribution tier.',
       nodeId: apiNodes[0].id,

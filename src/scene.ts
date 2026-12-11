@@ -1,12 +1,5 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { LN, LX, LY, TY } from './constants.ts';
-import type { PortSide, SnapTarget } from './connection.ts';
-import { resolveEdgeDirection } from './connection.ts';
+import { LN, LX, LY, TY, UN } from './constants.ts';
 import { drawNodeCard } from './logos.ts';
 import {
   createPlayer,
@@ -49,8 +42,6 @@ interface NodeVisual {
   canvas: HTMLCanvasElement;
   bar: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>;
   glow: THREE.Sprite;
-  inPort: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
-  outPort: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
   sig: string | null;
 }
 
@@ -64,18 +55,7 @@ export interface DraftLink {
   from: SimNode;
   x: number;
   y: number;
-  fromPort: PortSide;
-  snap?: SnapTarget | null;
-}
-
-export interface SceneRenderState {
-  selected: SimNode | null;
-  selectedEdge: SimEdge | null;
-  hoveredNode: SimNode | null;
-  hoveredPort: { node: SimNode; side: PortSide } | null;
-  hoveredEdge: SimEdge | null;
-  linkFrom: SimNode | null;
-  draft: DraftLink | null;
+  fromPort?: 'in' | 'out';
 }
 
 const LAYER_W = 1.55;
@@ -87,9 +67,6 @@ export class StudioScene {
   readonly camera: THREE.PerspectiveCamera;
   readonly isMobile: boolean;
 
-  private readonly composer: EffectComposer | null = null;
-  private readonly bloomPass: UnrealBloomPass | null = null;
-
   private readonly player: PlayerRig;
   private readonly layers: LayerVisual[] = [];
   private readonly nodeMap = new Map<SimNode, NodeVisual>();
@@ -100,7 +77,6 @@ export class StudioScene {
   private readonly sparkMesh: THREE.InstancedMesh;
   private readonly draftLine: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
   private readonly draftGeo: THREE.BufferGeometry;
-  private readonly snapRing: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
 
   private readonly glowTex: THREE.CanvasTexture;
   private readonly barGeo: THREE.BoxGeometry;
@@ -108,15 +84,11 @@ export class StudioScene {
   private readonly colorTmp = new THREE.Color();
   private readonly raycaster = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
-  private readonly projVec = new THREE.Vector3();
   private readonly boardPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   private readonly hitVec = new THREE.Vector3();
 
   private pointerNormX = 0;
   private pointerNormY = 0;
-  private baseCameraZ = 9.5;
-  private zoomScale = 1;
-  private targetZoomScale = 1;
 
   constructor(container: HTMLElement) {
     this.isMobile = window.matchMedia('(pointer:coarse)').matches || window.innerWidth < 760;
@@ -134,46 +106,16 @@ export class StudioScene {
       failIfMajorPerformanceCaveat: false,
     });
     this.renderer.setPixelRatio(Math.min(this.isMobile ? 1.5 : 2, window.devicePixelRatio || 1));
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = !this.isMobile;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(this.renderer.domElement);
 
-    // Studio IBL reflections via RoomEnvironment + PMREMGenerator
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const roomEnv = new RoomEnvironment();
-    this.scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
-    roomEnv.dispose();
-    pmrem.dispose();
-
-    // HDR Post-processing: RenderPass -> UnrealBloomPass -> OutputPass (ACES + sRGB)
-    if (!this.isMobile) {
-      try {
-        const w = Math.max(1, window.innerWidth);
-        const h = Math.max(1, window.innerHeight);
-        const rt = new THREE.WebGLRenderTarget(w, h, {
-          type: THREE.HalfFloatType,
-          samples: 4,
-        });
-        this.composer = new EffectComposer(this.renderer, rt);
-        this.composer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-        this.composer.addPass(new RenderPass(this.scene, this.camera));
-        this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.28, 0.45, 0.88);
-        this.composer.addPass(this.bloomPass);
-        this.composer.addPass(new OutputPass());
-      } catch {
-        this.composer = null;
-      }
-    }
-
     this.fit();
 
-    // 3-Point Stylized Studio Lighting (Warm Key + Cool Fill + Cyan Rim Backlight)
-    this.scene.add(new THREE.AmbientLight(0x52629e, 0.42));
-    const keyLight = new THREE.DirectionalLight(0xfff1de, 1.45);
-    keyLight.position.set(-4, 6, 7);
+    // Lighting
+    this.scene.add(new THREE.AmbientLight(0x6070b0, 0.55));
+    const keyLight = new THREE.DirectionalLight(0xdbe7ff, 1.1);
+    keyLight.position.set(-4, 6, 6);
     keyLight.castShadow = !this.isMobile;
     keyLight.shadow.mapSize.set(this.isMobile ? 512 : 1024, this.isMobile ? 512 : 1024);
     Object.assign(keyLight.shadow.camera, {
@@ -187,20 +129,12 @@ export class StudioScene {
     keyLight.shadow.camera.updateProjectionMatrix();
     this.scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0x7dd3fc, 0.52);
-    fillLight.position.set(5, 2, 6);
-    this.scene.add(fillLight);
-
-    const characterRim = new THREE.DirectionalLight(0x38bdf8, 1.35);
-    characterRim.position.set(2.5, 1.5, 1.2);
-    this.scene.add(characterRim);
-
-    const screenGlow = new THREE.PointLight(0x7dd3fc, 1.35, 9);
+    const screenGlow = new THREE.PointLight(0x7dd3fc, 1.4, 9);
     screenGlow.position.set(0, -0.6, 2.6);
     this.scene.add(screenGlow);
 
-    const rimLight = new THREE.PointLight(0xa78bfa, 0.9, 13);
-    rimLight.position.set(3, 2, 7);
+    const rimLight = new THREE.PointLight(0xa78bfa, 0.8, 12);
+    rimLight.position.set(3, 2, 6);
     this.scene.add(rimLight);
 
     // Floor & Grid
@@ -240,6 +174,25 @@ export class StudioScene {
       )
     );
 
+    // Glass wall panels behind the studio
+    const glassMat = new THREE.MeshBasicMaterial({
+      color: 0x123b52,
+      transparent: true,
+      opacity: 0.16,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const glassEdgeMat = new THREE.LineBasicMaterial({ color: 0x3f8fb0, transparent: true, opacity: 0.24 });
+    for (let i = 0; i < 9; i++) {
+      const panelGeo = new THREE.PlaneGeometry(1.86, 9);
+      const glass = new THREE.Mesh(panelGeo, glassMat);
+      glass.position.set(-8 + i * 2, 0.5, -5.2);
+      this.scene.add(glass);
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(panelGeo), glassEdgeMat);
+      edges.position.copy(glass.position);
+      this.scene.add(edges);
+    }
+
     this.glowTex = this.createGlowTexture();
     this.barGeo = new THREE.BoxGeometry(1.2, 0.05, 0.02);
     this.barGeo.translate(0.6, 0, 0);
@@ -268,11 +221,9 @@ export class StudioScene {
       this.scene.add(outline);
 
       const canvas = document.createElement('canvas');
-      canvas.width = 768;
-      canvas.height = 136;
+      canvas.width = 640;
+      canvas.height = 112;
       const tex = new THREE.CanvasTexture(canvas);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
       const label = new THREE.Mesh(
         new THREE.PlaneGeometry(1.7, 0.32),
         new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })
@@ -290,29 +241,16 @@ export class StudioScene {
       this.layers.push({ panel, outline, label, scan, canvas, tex, open: null, phase: i * 0.6 });
     }
 
-    // Draft edge preview line & magnetic snap ring
+    // Draft edge preview line
     this.draftGeo = new THREE.BufferGeometry();
     this.draftGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(72), 3));
     this.draftLine = new THREE.Line(
       this.draftGeo,
-      new THREE.LineBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.95 })
+      new THREE.LineBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.9 })
     );
     this.draftLine.frustumCulled = false;
     this.draftLine.visible = false;
     this.scene.add(this.draftLine);
-
-    this.snapRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.11, 0.16, 32),
-      new THREE.MeshBasicMaterial({
-        color: 0x34d399,
-        transparent: true,
-        opacity: 0.9,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      })
-    );
-    this.snapRing.visible = false;
-    this.scene.add(this.snapRing);
 
     // Instanced particles & sparks
     this.packetMesh = new THREE.InstancedMesh(
@@ -358,30 +296,13 @@ export class StudioScene {
     const h = window.innerHeight;
     const aspect = w / h;
     this.renderer.setSize(w, h);
-    if (this.composer) {
-      this.composer.setSize(w, h);
-    }
-    if (this.bloomPass) {
-      this.bloomPass.resolution.set(w, h);
-    }
     this.camera.aspect = aspect;
     this.camera.fov = aspect < 1 ? 58 : 46;
-    this.baseCameraZ = Math.max(
+    this.camera.position.z = Math.max(
       9.5,
       5.5 / (Math.tan((this.camera.fov * Math.PI) / 360) * aspect)
     );
-    this.camera.position.z = Math.max(5.7, this.baseCameraZ * this.zoomScale);
     this.camera.updateProjectionMatrix();
-  }
-
-  zoomCamera(deltaY: number): void {
-    const step = Math.exp(clamp(deltaY, -240, 240) * 0.0012);
-    const minScale = Math.max(0.45, 5.7 / Math.max(1, this.baseCameraZ));
-    this.targetZoomScale = clamp(this.targetZoomScale * step, minScale, 1.9);
-  }
-
-  resetZoom(): void {
-    this.targetZoomScale = 1;
   }
 
   setPlayerCustomization(options: Partial<PlayerCustomization>): void {
@@ -404,15 +325,6 @@ export class StudioScene {
     return { x: this.hitVec.x * 90 + 480, y: 270 - this.hitVec.y * 90 };
   }
 
-  boardToScreen(x: number, y: number, z = 0.14): { x: number; y: number } {
-    const rect = this.renderer.domElement.getBoundingClientRect();
-    this.projVec.set(worldX(x), worldY(y), z).project(this.camera);
-    return {
-      x: rect.left + ((this.projVec.x + 1) * 0.5) * rect.width,
-      y: rect.top + ((-this.projVec.y + 1) * 0.5) * rect.height,
-    };
-  }
-
   shake(): void {
     const el = this.renderer.domElement;
     el.style.transition = 'none';
@@ -425,20 +337,18 @@ export class StudioScene {
   private paintLayerLabel(lv: LayerVisual, index: number, open: boolean): void {
     const ctx = lv.canvas.getContext('2d');
     if (!ctx) return;
-    ctx.save();
-    ctx.setTransform(lv.canvas.width / 640, 0, 0, lv.canvas.height / 112, 0, 0);
     ctx.clearRect(0, 0, 640, 112);
-    ctx.fillStyle = open ? 'rgba(8, 20, 38, 0.88)' : 'rgba(12, 16, 31, 0.86)';
+    ctx.fillStyle = open ? 'rgba(8, 20, 36, 0.82)' : 'rgba(12, 16, 31, 0.82)';
     ctx.fillRect(4, 8, 632, 96);
-    ctx.strokeStyle = open ? 'rgba(125, 211, 252, 0.55)' : 'rgba(107, 116, 168, 0.35)';
+    ctx.strokeStyle = open ? 'rgba(125, 211, 252, 0.42)' : 'rgba(107, 116, 168, 0.3)';
     ctx.lineWidth = 2;
     ctx.strokeRect(4, 8, 632, 96);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = open ? '#bae6fd' : '#808ab8';
-    ctx.font = '700 18px "Space Grotesk", system-ui, sans-serif';
+    ctx.fillStyle = open ? '#8798b9' : '#6b74a8';
+    ctx.font = '600 18px "Space Grotesk", system-ui, sans-serif';
     ctx.fillText(`${open ? '' : '🔒 '}LAYER ${index + 1}`, 320, 39);
-    ctx.fillStyle = open ? '#f0f9ff' : '#a1a9cc';
+    ctx.fillStyle = open ? '#d9f0ff' : '#8a91b2';
     const text = LN[index].toUpperCase();
     let fontSize = 36;
     ctx.font = `bold ${fontSize}px "Space Grotesk", system-ui, sans-serif`;
@@ -447,16 +357,13 @@ export class StudioScene {
       ctx.font = `bold ${fontSize}px "Space Grotesk", system-ui, sans-serif`;
     }
     ctx.fillText(text, 320, 82);
-    ctx.restore();
     lv.tex.needsUpdate = true;
   }
 
-  private syncLayers(now: number, game: Game): void {
-    const types = (Object.keys(TY) as NodeTypeId[]).filter(
-      (k): k is Exclude<NodeTypeId, 'client'> => k !== 'client'
-    );
+  private syncLayers(now: number, stageIndex: number): void {
+    const unlockKeys = Object.keys(UN) as Array<Exclude<NodeTypeId, 'client'>>;
     this.layers.forEach((lv, i) => {
-      const open = i === 0 || types.some(k => LY[k] === i && game.unlocked(k));
+      const open = i === 0 || unlockKeys.some(k => LY[k] === i && stageIndex >= UN[k]);
       if (open !== lv.open) {
         lv.open = open;
         this.paintLayerLabel(lv, i, open);
@@ -470,21 +377,17 @@ export class StudioScene {
 
   private createNodeVisual(node: SimNode): NodeVisual {
     const canvas = document.createElement('canvas');
-    canvas.width = 1024;
-    canvas.height = 512;
+    canvas.width = 512;
+    canvas.height = 256;
     const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
 
-    const sideMat = new THREE.MeshStandardMaterial({ color: 0x111633, roughness: 0.45, metalness: 0.25 });
+    const sideMat = new THREE.MeshStandardMaterial({ color: 0x111633, roughness: 0.5, metalness: 0.3 });
     const frontMat = new THREE.MeshStandardMaterial({
       map: tex,
-      emissiveMap: tex,
-      emissive: 0xffffff,
-      emissiveIntensity: 0.58,
-      roughness: 0.42,
-      metalness: 0.04,
-      envMapIntensity: 0.45,
+      roughness: 0.35,
+      metalness: 0.2,
+      emissive: 0x0c1028,
+      emissiveIntensity: 0.6,
     });
     const body = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.66, 0.14), [
       sideMat,
@@ -511,29 +414,25 @@ export class StudioScene {
     glow.scale.set(2.9, 1.9, 1);
     glow.position.z = -0.12;
 
-    const inPort = new THREE.Mesh(
-      new THREE.SphereGeometry(0.075, 16, 12),
-      new THREE.MeshBasicMaterial({ color: 0xe8ebff })
-    );
-    inPort.position.x = -0.73;
-    inPort.visible = node.t !== 'client';
-
-    const outPort = new THREE.Mesh(
-      new THREE.SphereGeometry(0.075, 16, 12),
-      new THREE.MeshBasicMaterial({ color: 0x7dd3fc })
-    );
-    outPort.position.x = 0.73;
-
     const group = new THREE.Group();
-    group.add(glow, body, bar, inPort, outPort);
+    group.add(glow, body, bar);
+
+    for (const sx of [-0.71, 0.71]) {
+      const port = new THREE.Mesh(
+        new THREE.SphereGeometry(0.07, 14, 10),
+        new THREE.MeshBasicMaterial({ color: sx > 0 ? 0x7dd3fc : 0xe8ebff })
+      );
+      port.position.x = sx;
+      group.add(port);
+    }
 
     this.scene.add(group);
-    const visual: NodeVisual = { group, tex, canvas, bar, glow, inPort, outPort, sig: null };
+    const visual: NodeVisual = { group, tex, canvas, bar, glow, sig: null };
     this.nodeMap.set(node, visual);
     return visual;
   }
 
-  private syncNodes(now: number, game: Game, uiState: SceneRenderState): void {
+  private syncNodes(now: number, game: Game, selected: SimNode | null): void {
     const alive = new Set(game.N);
     for (const [node, vis] of this.nodeMap) {
       if (!alive.has(node)) {
@@ -543,13 +442,9 @@ export class StudioScene {
       }
     }
 
-    const activeSource = uiState.draft?.from ?? uiState.linkFrom;
-    const activePort = uiState.draft?.fromPort ?? 'out';
-
     for (const node of game.N) {
       const vis = this.nodeMap.get(node) ?? this.createNodeVisual(node);
-      const isSelected = node === uiState.selected;
-      const isHovered = node === uiState.hoveredNode;
+      const isSelected = node === selected;
       const sig = `${node.k}|${node.big}|${node.t === 'kafka' ? Math.round(node.q / 1000) : ''}|${isSelected ? 1 : 0}`;
       if (vis.sig !== sig) {
         vis.sig = sig;
@@ -567,44 +462,13 @@ export class StudioScene {
       vis.bar.scale.x = Math.max(0.001, Math.min(1, node.u));
       vis.bar.material.color.setHex(loadHex(node.u));
 
-      const canTarget = activeSource
-        ? (() => {
-            const dir = resolveEdgeDirection(activeSource, activePort, node);
-            return Boolean(dir && !game.E.some(e => e.a === dir.source && e.b === dir.target));
-          })()
-        : false;
-      const isSnapped = uiState.draft?.snap?.node === node;
-
-      const inActive =
-        (uiState.hoveredPort?.node === node && uiState.hoveredPort.side === 'in') ||
-        (isSnapped && uiState.draft?.snap?.side === 'in') ||
-        (canTarget && activePort === 'out');
-      const outActive =
-        (uiState.hoveredPort?.node === node && uiState.hoveredPort.side === 'out') ||
-        (isSnapped && uiState.draft?.snap?.side === 'out') ||
-        (canTarget && activePort === 'in') ||
-        uiState.linkFrom === node;
-
-      vis.inPort.scale.setScalar(inActive ? 1.5 : isHovered || isSelected ? 1.2 : 1);
-      vis.outPort.scale.setScalar(outActive ? 1.5 : isHovered || isSelected ? 1.2 : 1);
-      vis.inPort.material.color.setHex(isSnapped && uiState.draft?.snap?.side === 'in' ? 0x34d399 : inActive ? 0x7dd3fc : 0xe8ebff);
-      vis.outPort.material.color.setHex(isSnapped && uiState.draft?.snap?.side === 'out' ? 0x34d399 : outActive ? 0x34d399 : 0x7dd3fc);
-
-      vis.glow.material.color.set(
-        overloaded ? '#fb7185' : isSnapped ? '#34d399' : isSelected || isHovered ? '#7dd3fc' : TY[node.t].c
-      );
-      vis.glow.material.opacity = overloaded
-        ? 0.55 + 0.3 * Math.sin(now / 150)
-        : isSelected || isSnapped
-          ? 0.65
-          : isHovered
-            ? 0.5
-            : 0.35;
+      vis.glow.material.color.set(overloaded ? '#fb7185' : isSelected ? '#7dd3fc' : TY[node.t].c);
+      vis.glow.material.opacity = overloaded ? 0.55 + 0.3 * Math.sin(now / 150) : isSelected ? 0.6 : 0.35;
       vis.glow.scale.set(overloaded ? 3.4 : 2.9, overloaded ? 2.3 : 1.9, 1);
     }
   }
 
-  private syncEdges(now: number, game: Game, uiState: SceneRenderState): void {
+  private syncEdges(game: Game, draft: DraftLink | null): void {
     const alive = new Set(game.E);
     for (const [edge, vis] of this.edgeMap) {
       if (!alive.has(edge)) {
@@ -637,43 +501,26 @@ export class StudioScene {
         arr[j * 3 + 2] = q.z;
       }
       posAttr.needsUpdate = true;
-
-      const highlighted = edge === uiState.selectedEdge || edge === uiState.hoveredEdge;
-      vis.mat.color.setHex(
-        highlighted ? 0x7dd3fc : edge.f > 0 ? loadHex(edge.b.u) : 0x4b5b8c
-      );
-      vis.mat.opacity = highlighted ? 1 : edge.f > 0 ? 0.95 : 0.6;
+      vis.mat.color.setHex(edge.f > 0 ? loadHex(edge.b.u) : 0x3a4670);
+      vis.mat.opacity = edge.f > 0 ? 0.95 : 0.45;
     }
 
-    const draft = uiState.draft;
     if (draft) {
       const posAttr = this.draftGeo.attributes.position as THREE.BufferAttribute;
       const arr = posAttr.array as Float32Array;
       const start = draft.fromPort === 'in' ? portIn(draft.from) : portOut(draft.from);
-      const endX = draft.snap ? draft.snap.x : draft.x;
-      const endY = draft.snap ? draft.snap.y : draft.y;
-      const dir: 1 | -1 = draft.fromPort === 'in' ? -1 : 1;
+      const ax = start.x;
+      const ay = start.y;
       for (let j = 0; j < 24; j++) {
-        const q = curvePointRaw(start.x, start.y, endX, endY, j / 23, dir);
+        const q = curvePointRaw(ax, ay, draft.x, draft.y, j / 23);
         arr[j * 3] = worldX(q.x);
         arr[j * 3 + 1] = worldY(q.y);
         arr[j * 3 + 2] = q.z;
       }
       posAttr.needsUpdate = true;
-      this.draftLine.material.color.setHex(draft.snap ? 0x34d399 : 0x7dd3fc);
       this.draftLine.visible = true;
-
-      if (draft.snap) {
-        this.snapRing.visible = true;
-        this.snapRing.position.set(worldX(draft.snap.x), worldY(draft.snap.y), 0.18);
-        const pulse = 1 + 0.25 * Math.sin(now / 90);
-        this.snapRing.scale.setScalar(pulse);
-      } else {
-        this.snapRing.visible = false;
-      }
     } else {
       this.draftLine.visible = false;
-      this.snapRing.visible = false;
     }
   }
 
@@ -748,26 +595,15 @@ export class StudioScene {
     game: Game,
     vfx: VfxSystem,
     mood: PlayerMood,
-    uiState: SceneRenderState
+    selected: SimNode | null,
+    draft: DraftLink | null
   ): void {
-    this.syncLayers(now, game);
-    this.syncEdges(now, game, uiState);
-    this.syncNodes(now, game, uiState);
+    this.syncLayers(now, game.si);
+    this.syncEdges(game, draft);
+    this.syncNodes(now, game, selected);
     this.syncParticles(vfx);
     this.syncRings(vfx);
-    this.player.update(now / 1000, mood, {
-      rps: game.RR,
-      succ: game.succ,
-      latMs: game.lat * 1.8,
-      running: game.run,
-      won: game.won,
-      lookX: this.pointerNormX,
-      lookY: this.pointerNormY,
-    });
-
-    this.zoomScale += (this.targetZoomScale - this.zoomScale) * 0.14;
-    const desiredZ = Math.max(5.7, this.baseCameraZ * this.zoomScale);
-    this.camera.position.z += (desiredZ - this.camera.position.z) * 0.18;
+    this.player.update(now / 1000, mood);
 
     const viewHalfWidth =
       this.camera.position.z * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect;
@@ -779,10 +615,6 @@ export class StudioScene {
     this.camera.position.y += (0.2 - this.pointerNormY * 0.6 - this.camera.position.y) * 0.04;
     this.camera.lookAt(0, -0.6, 0);
 
-    if (this.composer) {
-      this.composer.render();
-    } else {
-      this.renderer.render(this.scene, this.camera);
-    }
+    this.renderer.render(this.scene, this.camera);
   }
 }

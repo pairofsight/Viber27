@@ -1,32 +1,12 @@
 export type NodeTypeId =
-  | 'client'
-  | 'dns'
-  | 'cdn'
-  | 'rl'
-  | 'apigw'
-  | 'lb'
-  | 'api'
-  | 'worker'
-  | 'redis'
-  | 'kafka'
-  | 'ch'
-  | 'cb'
-  | 'db'
-  | 'rep'
-  | 'nosql'
-  | 'obj'
-  | 'search';
+  | 'client' | 'cdn' | 'rl' | 'lb' | 'api' | 'redis' | 'kafka' | 'ch' | 'cb' | 'db' | 'rep';
 
 export type ComponentCategory = 'external' | 'edge' | 'routing' | 'compute' | 'data' | 'async';
-
-export type ComponentSample =
-  | { type: 'code'; caption: string; language: string; code: string }
-  | { type: 'table'; caption: string; columns: string[]; rows: string[][] };
 
 export interface FixSuggestion {
   title: string;
   why: string;
-  action?: 'add-copy' | 'scale' | 'cache' | 'replica' | 'shard' | 'queue' | 'ratelimit' | 'lb';
+  action?: 'add-copy' | 'scale' | 'cache' | 'replica' | 'shard';
 }
 
 export interface NodeTypeDef {
@@ -46,8 +26,10 @@ export interface NodeTypeDef {
   analogy: string;
   /** popular implementation examples */
   examples: string[];
-  /** real-world configuration, protocol, or latency samples */
-  samples?: ComponentSample[];
+  /** measured signals that justify this component */
+  goodWhen?: string[];
+  /** new problems this component brings with it */
+  badWhen?: string[];
   /** ordered fixes to try when this component is overloaded */
   fixes?: FixSuggestion[];
   /** Monthly-ish cost unit counted against the stage budget */
@@ -114,6 +96,8 @@ export interface Stage {
   hints?: HintStep[];
   /** internal solution notes used by post-mortem and test validation */
   solution?: string[];
+  /** measurable pass criteria shown in the brief */
+  criteria?: string[];
   /** fraction of traffic that is malicious bot traffic (rate-limiter stages) */
   b?: number;
   /** fraction of traffic that is static content servable from a CDN */
@@ -124,8 +108,6 @@ export interface Stage {
   skew?: number;
   /** circuit-breaker degradation: DB capacity multiplier during the bad part of every 14s window */
   deg?: number;
-  /** global latency multiplier mitigated when Geo-DNS or CDN is active on the path */
-  geo?: number;
   /** seconds the success/budget condition must be sustained to win the stage (default 8) */
   sec?: number;
   /** lesson / System Design Primer note shown on winning the stage */
@@ -138,7 +120,7 @@ export interface ScenarioDefinition {
   summary: string;
   category: string;
   difficulty: 1 | 2 | 3;
-  section?: 'primer-system' | 'primer-concept' | 'foundation' | 'template' | 'experiment';
+  section?: 'foundation' | 'template' | 'primer' | 'experiment';
   source: {
     repo: 'donnemartin/system-design-primer' | 'JoaoGeraldes/system-design-playground';
     path: string;
