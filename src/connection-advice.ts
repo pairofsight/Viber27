@@ -41,6 +41,25 @@ const RULES: ConnectionRule[] = [
     problem: 'A routing layer that calls the data layer directly skips application decisions.',
     suggestion: 'Connect routing to the API, and the API to the data layer.',
   },
+  {
+    from: ['compute'],
+    to: ['external'],
+    problem: 'A server answers a client; it does not call one. Nothing can open a user session from the inside.',
+    suggestion: 'Flip the cable so the user calls the server.',
+    flip: true,
+  },
+  {
+    from: ['routing'],
+    to: ['async'],
+    problem: 'A routing layer passes requests on; it should not publish work to the background path itself.',
+    suggestion: 'Connect routing to the application layer, and let the application layer hand work to the background path.',
+  },
+  {
+    from: ['edge'],
+    to: ['async'],
+    problem: 'An edge layer answers or filters requests; it does not publish background work.',
+    suggestion: 'Send the request to the application layer, and publish from there.',
+  },
 ];
 
 const matches = (kind: NodeTypeId, names: Array<NodeTypeId | ComponentCategory>): boolean =>

@@ -659,3 +659,21 @@ button.fresh {
     animation: none !important;
   }
 }
+
+.crit {
+  display: grid;
+  gap: 2px;
+  margin: 2px 0 8px;
+  padding-left: 16px;
+  color: var(--mut);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.crit li::marker {
+  color: #7dd3fc;
+}
+
+.brief.min .crit {
+  display: none;
+}

@@ -38,6 +38,8 @@ describe('System Design Playground app criteria', () => {
     expect(portSideAt(node, input.x, input.y)).toBe('in');
     expect(portSideAt(node, output.x, output.y)).toBe('out');
     expect(portSideAt(node, node.x, node.y)).toBeNull();
+    // A wider port target makes the cable start easier on touch screens.
+    expect(portSideAt(node, output.x + 40, output.y)).toBe('out');
   });
 
   it('reports app-style flow errors and suggestions', () => {
@@ -55,36 +57,33 @@ describe('System Design Playground app criteria', () => {
     expect(issues.some(issue => issue.title.includes('One API'))).toBe(true);
   });
 
-  it('toggles god mode to disable budget and force system failure', () => {
+  it('toggles god mode to show a failure without ending the run', () => {
     let gameOverCalls = 0;
     const game = new Game({ onGameOver: () => gameOverCalls++ });
 
     expect(game.toggleGodMode()).toBe(true);
     expect(game.godMode).toBe(true);
-    expect(game.lives).toBe(1);
-    expect(game.run).toBe(true);
+    expect(game.lives).toBe(3);
     expect(game.succ).toBe(0);
     expect(gameOverCalls).toBe(0);
 
-    game.tick(0.1);
-    expect(gameOverCalls).toBe(1);
-    expect(game.lives).toBe(0);
+    game.startTraffic();
+    for (let step = 0; step < 60; step++) game.tick(0.1);
+    expect(gameOverCalls).toBe(0);
+    expect(game.lives).toBe(3);
+    expect(game.succ).toBe(0);
 
     const api = game.tryMk('api', 270);
     expect(api).not.toBeNull();
     expect(game.trySetScale(api!, 100, 1)).toBe(true);
     expect(game.cst).toBeGreaterThan(game.S.B);
 
-    game.resetAfterGameOver();
-    expect(game.godMode).toBe(true);
-    expect(game.lives).toBe(3);
-
     expect(game.toggleGodMode()).toBe(false);
+    expect(game.godMode).toBe(false);
     expect(game.lives).toBe(3);
-    const normalApi = game.tryMk('api', 270);
-    expect(normalApi).not.toBeNull();
-    expect(game.trySetScale(normalApi!, 1, 1)).toBe(true);
-    expect(game.trySetScale(normalApi!, 2, 1)).toBe(false);
+    expect(gameOverCalls).toBe(0);
+    expect(game.N.some(node => node.t === 'api')).toBe(true);
+    expect(game.trySetScale(api!, 2, 1)).toBe(false);
   });
 
   it('can cancel god mode before the next simulation tick', () => {

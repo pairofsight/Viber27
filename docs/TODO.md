@@ -1,46 +1,110 @@
-# Viber 2027 · TODO
+# Viber 27 · TODO
 
-## Tamamlandı
+## Bu turda tamamlandı
 
-- [x] Vite + TypeScript + Three.js uygulama iskeletine taşıma
-- [x] DOM'dan bağımsız, sabit zaman adımlı kapasite/akış simülasyonu
-- [x] 6 mimari katman ve 8 aşama için başarı/başarısızlık regresyon testleri
-- [x] Prosedürel 3B karakter, katmanlar, servis düğümleri ve trafik efektleri
-- [x] Fare/dokunmatik sürükle-bırak, bağlantı çizme ve düğüm ölçekleme
-- [x] Mobil yerleşim, güvenli alanlar ve hareket azaltma tercihi
-- [x] Portre ekranda altı mimari katman arasında bağlantı kurmaya yetecek kamera kadrajı
-- [x] Three.js yükleme hatası için görünür geri bildirim
-- [x] Düğüm denetçisine iki dokunuşla bağlantı kurma akışı ve geniş dokunma hedefleri ekleme
-- [x] Mühendis avatarını saç, yüz profili, kulaklık, kapüşonlu üst ve eklemli kollarla yenileme
-- [x] Mimari katman başlıklarını daha büyük, kontrastlı ve uzun etiketlerde sığacak hale getirme
-- [x] Servis paleti ile görev penceresine erişilebilir aç/kapa kontrolleri ekleme
-- [x] Trafik parçacıklarına yumuşak iz, hız ve yük rengi ekleme
-- [x] Trafik efektleri için hareket ve boş bağlantı testleri ekleme
-- [x] Masaüstü ve mobil tarayıcıda bağlantı, panel ve yerleşim akışlarını doğrulama
+- [x] Ürün adı her yerde **Viber 27**. "0 → 1M RPS 3D" başlığı kaldırıldı.
+- [x] GODMODE çökmesi giderildi. Aç/kapa artık can kaybetmez, "System crashed"
+      ekranını açık bırakmaz ve oyun durumunu bozmaz.
+- [x] GODMODE açıkken bütçe kapalı, başarı oranı zorla %0. Kapatınca normal
+      puanlama ve bütçe aynı tahtayla geri gelir.
+- [x] Bağlantı akışı hızlandırıldı: port hedefi 30 → 46 piksel, porttan
+      sürükleme, karta 130 piksel yaklaşınca hedefe yapışma, zincir bağlantı,
+      Esc ile iptal, C ile seçili düğümden bağlantı başlatma.
+- [x] Bağlantı uyarıları System Design Playground kurallarıyla genişletildi
+      (sunucu → istemci ters yön, yönlendirme → kuyruk, edge → kuyruk).
+- [x] Sahne referans görsele yaklaştırıldı: kulaklık, dizüstü bilgisayar,
+      masa altı mavi ışık, arkada cam panel duvarı.
+- [x] Karakter paneli sağ ortada; kıyafet, saç modeli, saç rengi, ten rengi ve
+      kulaklık aç/kapa seçenekleri eklendi.
+- [x] Senaryo havuzu 13 → 26'ya çıkarıldı. Her senaryo iki repodan birine
+      kaynak gösteriyor.
+- [x] Her senaryoya ölçülebilir geçme kriterleri eklendi (başarı oranı, bütçe,
+      topoloji koşulu) ve görev kartında gösteriliyor.
+- [x] Tüm ipuçları yeniden yazıldı. İpuçları bileşen adı vermiyor; kısıt,
+      ödünleşim ve yön sorusu soruyor. Bu kural test ile korunuyor.
+- [x] Bileşen bilgisine "ne zaman kullan" ve "getirdiği maliyet" alanları
+      eklendi; denetçi panelinde görünüyor.
+- [x] Tüm senaryolar için bütçe içinde kazanılabilirlik kontrolü yapıldı
+      (geçici tanı testi ile; sonra silindi).
+- [x] 32 test, tip kontrolü ve üretim derlemesi geçiyor.
 
-## Sonraki işler
+## İçerik: System Design Primer haritası
 
-### P1 · Oynanış ve erişilebilirlik
+Havuzda kullanılan çözümler:
 
-- [ ] Yanlış topolojide darboğazı vurgula; düğüm başına kuyruk ve gecikme
-  görünümünü açıklayıcı hale getir.
-- [ ] Klavye ile düğüm seçme, yerleştirme ve bağlantı kurma akışlarını ekle.
-- [ ] Mobilde render kalitesi ve 30 FPS güç tasarrufu seçeneği sun.
+- [x] Pastebin / Bit.ly → `url-shortener`
+- [x] Twitter timeline → `twitter-feed`
+- [x] Query cache → `query-cache`
+- [x] Web crawler → `web-crawler` ve `search-pages`
+- [x] Sales rank → `sales-rank`
+- [x] Social graph → `social-graph`
+- [x] Scaling AWS → `scaling-aws`
+- [x] Mint → `mint`
+- [x] Key-value store konusu → `kv-store`
+
+Sonraki primer işleri:
+
+- [ ] Primer'daki "Back-of-the-envelope calculations" bölümünü aşama başına
+      tahmin alıştırmasına çevir (RPS → QPS → depolama → bant genişliği).
+- [ ] CAP ve tutarlılık desenleri için ayrı bir "seçim" senaryosu ekle:
+      aynı akışta güçlü ve nihai tutarlılık arasında geçiş yaptır.
+- [ ] Failover ve replikasyon bölümünden bir bölge düşme senaryosu ekle.
+- [ ] Primer'daki DNS, ters vekil ve mikroservis bölümlerini bileşen
+      bilgisine bağla (şu an bileşen listesi 11 tür).
+- [ ] `solutions/system_design/template` çözümünü yeni senaryo iskeleti olarak
+      kullanılabilir hale getir.
+
+## İçerik: System Design Playground haritası
+
+Havuzda kullanılan panolar:
+
+- [x] Foundations: start simple, more users, stay up, database bottleneck,
+      slow work, costs
+- [x] Templates: api gateway, news feed, chat app, video upload, global scale,
+      ride hailing, payments, observability
+
+Uygulanan uygulama kriterleri:
+
+- [x] "Önce ölç, sonra bileşen ekle": her ipucu ölçülebilir bir sinyalle başlıyor.
+- [x] "Bileşen bir sorunu çözer, yenisini getirir": denetçi panelinde
+      `Use when` ve `Costs` satırları.
+- [x] "Sonuç görünür olmalı": başarı oranı, p95 gecikme, bütçe ve aşama
+      kararlılığı HUD'da.
+- [x] "Bağlantı yönü kuralları": kötü yönler uyarı ve öneri üretiyor.
+- [x] "Maliyet ve karmaşıklık": bütçe zorlaması ve ek kopya maliyeti.
+
+Sonraki playground işleri:
+
+- [ ] Board dışa/içe aktarma (JSON) ekle.
+- [ ] "Tidy up" benzeri otomatik yerleşim ekle (kablolar daha az kesişsin).
+- [ ] Nesne depolama, arama indeksi, WebSocket, gözlemlenebilirlik ve
+      işlev (function) bileşen türlerini oyuna ekle.
+- [ ] Terraform benzeri bir "bu tasarımı üretime çevir" özeti ekle.
+- [ ] Tema panosu (broken-on-purpose) senaryosunu başlangıçta bozuk tahta ile
+      oynanabilir yap.
+
+## Oynanış ve erişilebilirlik
+
+- [ ] Yanlış topolojide darboğazı tahtada vurgula; düğüm başına kuyruk ve
+      gecikme görünümünü açıklayıcı hale getir.
+- [ ] Klavye ile düğüm yerleştirme ve düğüm taşıma akışı ekle (seçme ve
+      bağlantı kurma var).
+- [ ] Mobilde düşük kalite / 30 FPS güç tasarrufu seçeneği sun.
 - [ ] Aşama başlangıcında ve sonuç ekranında odak yönetimini tamamla.
 
-### P2 · İçerik ve tekrar oynanabilirlik
+## İçerik ve tekrar oynanabilirlik
 
 - [ ] Serbest mod ve alternatif mimari hedefleri ekle.
-- [ ] Tutarlı hash, circuit breaker ve CAP trade-off'ları için etkileşimli
-  açıklamaları derinleştir.
+- [ ] Tutarlı hash, circuit breaker ve CAP ödünleşimleri için etkileşimli
+      açıklamaları derinleştir.
 - [ ] Yerel en iyi skorlar ve paylaşılabilir tur özeti ekle.
 - [ ] `?seed=` ile tekrarlanabilir trafik ve aşama varyasyonları ekle.
 
-### P3 · Görsel kalite ve dağıtım
+## Görsel kalite ve dağıtım
 
 - [ ] Gerçek cihazlarda mobil/WebGL performans ve görsel QA yap.
 - [ ] GitHub Pages dağıtım iş akışı ekle.
-- [ ] Performans profili ve bellek temizliği testlerini ekle.
+- [ ] Performans profili ve bellek temizliği testleri ekle.
 
 ## Avatar araştırması
 

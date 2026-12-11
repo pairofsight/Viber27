@@ -59,7 +59,6 @@ export class Game {
 
   private uid = 0;
   private cb: GameCallbacks;
-  private godModeLives = 3;
 
   constructor(cb: GameCallbacks = {}) {
     this.cb = cb;
@@ -75,7 +74,7 @@ export class Game {
   }
 
   get scenarioTitle(): string {
-    return this.scenarioId ? findScenario(this.scenarioId)?.title ?? 'Scenario' : 'V1.0 · 0→1M';
+    return this.scenarioId ? findScenario(this.scenarioId)?.title ?? 'Scenario' : 'Viber 27 · Campaign';
   }
 
   loadScenario(id: string): boolean {
@@ -300,11 +299,14 @@ export class Game {
       peakUtil = Math.max(peakUtil, n.u);
     }
 
-    this.succ = Math.min(worstReliability, Math.min(1, this.acc / Math.max(1, this.RR - this.blk)));
+    this.succ = this.godMode
+      ? 0
+      : Math.min(worstReliability, Math.min(1, this.acc / Math.max(1, this.RR - this.blk)));
     this.lat = 18 + 4 * active + 70 * Math.min(peakUtil, 1) / (1 - Math.min(peakUtil, .96));
     this.cst = this.N.reduce((a, n) => a + this.costOf(n), 0);
 
-    if (this.run && this.R >= this.S.r * .98) {
+    // God mode is a diagnostic view: it shows a failing system but never costs a life or ends the run.
+    if (!this.godMode && this.run && this.R >= this.S.r * .98) {
       if (this.succ >= .97 && this.cst <= this.S.B) this.sus += dt;
       else this.sus = Math.max(0, this.sus - dt);
       if (this.succ < .5) {
@@ -317,7 +319,7 @@ export class Game {
         this.bad = Math.max(0, this.bad - dt);
       }
     }
-    if (this.run && !this.won && this.sus >= (this.S.sec || 8)) this.winStage();
+    if (!this.godMode && this.run && !this.won && this.sus >= (this.S.sec || 8)) this.winStage();
   }
 
   // ---- state transitions -----------------------------------------------------
@@ -388,36 +390,24 @@ export class Game {
     this.bad = 0;
   }
 
+  /**
+   * God mode disables budget enforcement and forces the success ratio to zero so a
+   * broken topology can be inspected. It is reversible at any time: lives, traffic
+   * state and the board stay untouched, and no game-over screen is raised.
+   */
   toggleGodMode(): boolean {
-    this.godMode = !this.godMode;
-    if (this.godMode) this.prepareSystemFailure();
-    else this.restoreFromGodMode();
-    return this.godMode;
+    return this.setGodMode(!this.godMode);
   }
 
-  private prepareSystemFailure(): void {
-    this.godModeLives = this.lives;
-    this.lives = 1;
-    this.run = true;
-    this.tgt = this.S.r;
-    this.R = this.S.r;
-    this.RR = this.S.r;
-    this.sus = 0;
-    this.bad = 3;
-    this.succ = 0;
+  setGodMode(on: boolean): boolean {
+    if (on === this.godMode) return this.godMode;
+    this.godMode = on;
     this.won = false;
-  }
-
-  private restoreFromGodMode(): void {
-    this.lives = this.godModeLives;
-    this.run = false;
-    this.tgt = 0;
-    this.R = 0;
-    this.RR = 0;
     this.sus = 0;
     this.bad = 0;
-    this.succ = 1;
-    this.won = false;
+    this.succ = on ? 0 : 1;
+    this.cst = this.totalCost();
+    return this.godMode;
   }
 
   private resetRuntime(): void {

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ST } from '../src/constants.ts';
-import { SCENARIO_POOL } from '../src/scenarios.ts';
+import { SCENARIO_POOL, findScenario } from '../src/scenarios.ts';
 import { Game } from '../src/sim.ts';
 
 describe('Primer scenario pool', () => {
   it('contains a unique, valid scenario for each primer topic', () => {
-    expect(SCENARIO_POOL).toHaveLength(13);
-    expect(new Set(SCENARIO_POOL.map(scenario => scenario.id)).size).toBe(13);
+    expect(SCENARIO_POOL.length).toBeGreaterThanOrEqual(24);
+    expect(new Set(SCENARIO_POOL.map(scenario => scenario.id)).size).toBe(SCENARIO_POOL.length);
 
     for (const scenario of SCENARIO_POOL) {
       expect([
@@ -18,6 +18,7 @@ describe('Primer scenario pool', () => {
       expect(scenario.stage.unlocks?.length).toBeGreaterThan(0);
       expect(scenario.stage.hints).toHaveLength(3);
       expect(scenario.stage.solution?.length).toBeGreaterThan(0);
+      expect(scenario.stage.criteria?.length).toBeGreaterThan(0);
       expect(scenario.stage.hints?.map(hint => hint.level)).toEqual([
         'constraint',
         'tradeoff',
@@ -54,6 +55,31 @@ describe('Primer scenario pool', () => {
     }
   });
 
+  it('covers both source repositories in the pool', () => {
+    const repos = new Set(SCENARIO_POOL.map(scenario => scenario.source.repo));
+    expect(repos.has('donnemartin/system-design-primer')).toBe(true);
+    expect(repos.has('JoaoGeraldes/system-design-playground')).toBe(true);
+    expect(SCENARIO_POOL.filter(s => s.source.repo === 'donnemartin/system-design-primer').length).toBeGreaterThanOrEqual(9);
+    expect(SCENARIO_POOL.filter(s => s.source.repo === 'JoaoGeraldes/system-design-playground').length).toBeGreaterThanOrEqual(9);
+  });
+
+  it('never names the component that solves the level in a hint', () => {
+    const answers = [
+      'cache', 'redis', 'memcached', 'kafka', 'rabbitmq', 'sqs', 'postgres', 'mysql',
+      'read replica', 'replica', 'shard', 'consistent hash', 'load balancer', 'queue',
+      'worker', 'cdn', 'rate limit', 'circuit breaker', 'api gateway', 'gateway',
+      'object storage', 'search index', 'graph database',
+    ];
+    for (const stage of [...ST, ...SCENARIO_POOL.map(scenario => scenario.stage)]) {
+      for (const hint of stage.hints ?? []) {
+        const text = hint.text.toLowerCase();
+        for (const answer of answers) {
+          expect(text.includes(answer), `${stage.id ?? stage.c}: "${hint.text}" names ${answer}`).toBe(false);
+        }
+      }
+    }
+  });
+
   it('returns to the selected scenario after a stage win', () => {
     const game = new Game();
     game.loadScenario('url-shortener');
@@ -61,7 +87,7 @@ describe('Primer scenario pool', () => {
     game.advanceStage();
 
     expect(game.scenarioId).toBe('url-shortener');
-    expect(game.S).toBe(SCENARIO_POOL[0].stage);
+    expect(game.S).toBe(findScenario('url-shortener')!.stage);
     expect(game.N.map(node => node.t)).toEqual(['client', 'db']);
     expect(game.run).toBe(false);
     expect(game.won).toBe(false);

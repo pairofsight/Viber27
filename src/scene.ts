@@ -174,6 +174,25 @@ export class StudioScene {
       )
     );
 
+    // Glass wall panels behind the studio
+    const glassMat = new THREE.MeshBasicMaterial({
+      color: 0x123b52,
+      transparent: true,
+      opacity: 0.16,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const glassEdgeMat = new THREE.LineBasicMaterial({ color: 0x3f8fb0, transparent: true, opacity: 0.24 });
+    for (let i = 0; i < 9; i++) {
+      const panelGeo = new THREE.PlaneGeometry(1.86, 9);
+      const glass = new THREE.Mesh(panelGeo, glassMat);
+      glass.position.set(-8 + i * 2, 0.5, -5.2);
+      this.scene.add(glass);
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(panelGeo), glassEdgeMat);
+      edges.position.copy(glass.position);
+      this.scene.add(edges);
+    }
+
     this.glowTex = this.createGlowTexture();
     this.barGeo = new THREE.BoxGeometry(1.2, 0.05, 0.02);
     this.barGeo.translate(0.6, 0, 0);

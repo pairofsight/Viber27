@@ -21,6 +21,7 @@ export class GameUI {
   private readonly godModeBtnEl = el<HTMLButtonElement>('godModeBtn');
   private readonly scenarioSelectEl = el<HTMLSelectElement>('scenarioSelect');
   private readonly briefEl = el<HTMLElement>('brief');
+  private readonly critEl = el<HTMLElement>('crit');
   private readonly ccEl = el<HTMLButtonElement>('cc');
   private readonly ttEl = el<HTMLElement>('tt');
   private readonly ppEl = el<HTMLElement>('pp');
@@ -90,6 +91,8 @@ export class GameUI {
 
     this.godModeBtnEl.addEventListener('click', () => {
       const enabled = this.game.toggleGodMode();
+      // God mode is reversible at any time; never leave a stale crash screen on top of the board.
+      this.endEl.classList.remove('on');
       this.godModeBtnEl.classList.toggle('on', enabled);
       this.godModeBtnEl.setAttribute('aria-pressed', String(enabled));
       this.godModeBtnEl.textContent = enabled ? 'GODMODE ON' : 'GODMODE';
@@ -97,8 +100,8 @@ export class GameUI {
       this.syncHud();
       this.toast(
         enabled
-          ? 'GODMODE enabled: budget disabled and system forced to fail.'
-          : 'GODMODE disabled: normal budget enforcement restored.'
+          ? 'GODMODE on: budget is off and success is forced to 0%. No lives are lost.'
+          : 'GODMODE off: budget enforcement and normal scoring are back.'
       );
     });
 
@@ -291,10 +294,13 @@ export class GameUI {
     this.godModeBtnEl.textContent = this.game.godMode ? 'GODMODE ON' : 'GODMODE';
     this.ttEl.textContent = stage.t;
     this.ppEl.textContent = stage.p;
+    const criteria = stage.criteria ?? [];
+    this.critEl.innerHTML = criteria.map(item => `<li>${item}</li>`).join('');
+    this.critEl.style.display = criteria.length ? '' : 'none';
     this.goBtn.disabled = this.game.run;
     this.goBtn.textContent = this.game.run ? 'Traffic running…' : 'Start traffic ▶';
     this.scenarioSelectEl.innerHTML =
-      `<option value="v1">V1.0 · 0→1M</option>${SCENARIO_POOL.map(
+      `<option value="v1">Viber 27 · Campaign</option>${SCENARIO_POOL.map(
         scenario => `<option value="${scenario.id}">${scenario.title} · ${scenario.category}</option>`
       ).join('')}`;
     this.scenarioSelectEl.value = this.game.scenarioId ?? 'v1';
@@ -337,7 +343,13 @@ export class GameUI {
       selected.t === 'client' ? '' : '<button data-a="✕" class="no">Delete</button>';
     const connectButton = '<button data-a="link" class="connect">Start connection</button>';
     const fix = this.game.suggestFix(selected);
-    const knowledge = `<div class="component-knowledge"><small>${def.what}</small><small>${def.why}</small><small>${def.analogy}</small><small>Examples: ${def.examples.join(', ')}</small>${fix ? `<b>Suggestion:</b> ${fix.title} · ${fix.why}` : ''}</div>`;
+    const good = def.goodWhen?.length
+      ? `<small><b>Use when:</b> ${def.goodWhen.join(' ')}</small>`
+      : '';
+    const bad = def.badWhen?.length
+      ? `<small><b>Costs:</b> ${def.badWhen.join(' ')}</small>`
+      : '';
+    const knowledge = `<div class="component-knowledge"><small>${def.what}</small><small>${def.why}</small><small>${def.analogy}</small><small>Examples: ${def.examples.join(', ')}</small>${good}${bad}${fix ? `<b>Suggestion:</b> ${fix.title} · ${fix.why}` : ''}</div>`;
 
     this.inspEl.innerHTML = `<div class="ii">${renderNodeSvg(selected.t, 'insp-ico')} <b>${def.n}</b><small>load ${Math.round(selected.u * 100)}% · capacity ${capText} · cost ${this.game.costOf(selected).toLocaleString('en-US')}</small></div>${connectButton}${scaleButtons}${deleteButton}${knowledge}`;
     this.layout();

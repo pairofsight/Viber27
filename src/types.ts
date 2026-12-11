@@ -26,6 +26,10 @@ export interface NodeTypeDef {
   analogy: string;
   /** popular implementation examples */
   examples: string[];
+  /** measured signals that justify this component */
+  goodWhen?: string[];
+  /** new problems this component brings with it */
+  badWhen?: string[];
   /** ordered fixes to try when this component is overloaded */
   fixes?: FixSuggestion[];
   /** Monthly-ish cost unit counted against the stage budget */
@@ -92,6 +96,8 @@ export interface Stage {
   hints?: HintStep[];
   /** internal solution notes used by post-mortem and test validation */
   solution?: string[];
+  /** measurable pass criteria shown in the brief */
+  criteria?: string[];
   /** fraction of traffic that is malicious bot traffic (rate-limiter stages) */
   b?: number;
   /** fraction of traffic that is static content servable from a CDN */
@@ -114,7 +120,7 @@ export interface ScenarioDefinition {
   summary: string;
   category: string;
   difficulty: 1 | 2 | 3;
-  section?: 'foundation' | 'template' | 'experiment';
+  section?: 'foundation' | 'template' | 'primer' | 'experiment';
   source: {
     repo: 'donnemartin/system-design-primer' | 'JoaoGeraldes/system-design-playground';
     path: string;
