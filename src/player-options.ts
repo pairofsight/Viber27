@@ -2,12 +2,14 @@ export type Outfit = 'olive' | 'navy' | 'slate' | 'crimson';
 export type HairStyle = 'cap' | 'short' | 'curly' | 'long';
 export type HairColor = 'brown' | 'black' | 'blonde';
 export type SkinTone = 'warm' | 'medium' | 'deep';
+export type Headset = 'on' | 'off';
 
 export interface PlayerCustomization {
   outfit: Outfit;
   hairStyle: HairStyle;
   hairColor: HairColor;
   skinTone: SkinTone;
+  headset: Headset;
 }
 
 export const DEFAULT_CUSTOMIZATION: PlayerCustomization = {
@@ -15,6 +17,7 @@ export const DEFAULT_CUSTOMIZATION: PlayerCustomization = {
   hairStyle: 'cap',
   hairColor: 'brown',
   skinTone: 'warm',
+  headset: 'on',
 };
 
 export const OUTFIT_COLORS: Record<Outfit, number> = {
