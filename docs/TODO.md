@@ -16,7 +16,7 @@
       masa altı mavi ışık, arkada cam panel duvarı.
 - [x] Karakter paneli sağ ortada; kıyafet, saç modeli, saç rengi, ten rengi ve
       kulaklık aç/kapa seçenekleri eklendi.
-- [x] Senaryo havuzu 13 → 24'e çıkarıldı. Her senaryo iki repodan birine
+- [x] Senaryo havuzu 13 → 26'ya çıkarıldı. Her senaryo iki repodan birine
       kaynak gösteriyor.
 - [x] Her senaryoya ölçülebilir geçme kriterleri eklendi (başarı oranı, bütçe,
       topoloji koşulu) ve görev kartında gösteriliyor.
