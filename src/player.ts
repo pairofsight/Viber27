@@ -117,6 +117,15 @@ export function createPlayer(scene: THREE.Scene, isMobile: boolean): PlayerRig {
     lamp: new THREE.MeshStandardMaterial({ color: 0x424d58, roughness: 0.36, metalness: 0.55 }),
     lampGlow: new THREE.MeshBasicMaterial({ color: 0xffe8b8 }),
     mug: new THREE.MeshStandardMaterial({ color: 0xe8e3d8, roughness: 0.75 }),
+    headsetBand: new THREE.MeshStandardMaterial({ color: 0x2c343f, roughness: 0.44, metalness: 0.42 }),
+    headsetCup: new THREE.MeshStandardMaterial({ color: 0x171d24, roughness: 0.52, metalness: 0.3 }),
+    laptop: new THREE.MeshStandardMaterial({
+      color: 0x2a323c,
+      roughness: 0.38,
+      metalness: 0.44,
+      emissive: 0x0a2230,
+      emissiveIntensity: 0.5,
+    }),
   };
 
   const sphereGeo = new THREE.SphereGeometry(1, 24, 16);
@@ -231,6 +240,37 @@ export function createPlayer(scene: THREE.Scene, isMobile: boolean): PlayerRig {
   addPart(sphereGeo, mats.hair, [0, -0.18, 0.11], [0.24, 0.23, 0.16], longHair);
 
   const sweatDrop = addPart(sphereGeo, mats.sweat, [0.34, 0.18, 0.05], [0.035, 0.055, 0.035], head);
+
+  const headsetGroup = new THREE.Group();
+  head.add(headsetGroup);
+  addPart(
+    new THREE.TorusGeometry(0.315, 0.022, 8, 26, Math.PI),
+    mats.headsetBand,
+    [0, 0.01, 0.02],
+    [1, 1.12, 1],
+    headsetGroup
+  );
+  for (const side of [-1, 1] as const) {
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.07, 18), mats.headsetCup);
+    cup.rotation.z = Math.PI / 2;
+    cup.position.set(side * 0.305, -0.01, 0.02);
+    cup.castShadow = !isMobile;
+    headsetGroup.add(cup);
+    addPart(
+      new THREE.TorusGeometry(0.062, 0.012, 8, 18),
+      mats.headsetBand,
+      [side * 0.34, -0.01, 0.02],
+      [1, 1, 1],
+      headsetGroup
+    );
+  }
+  addSegment(
+    headsetGroup,
+    new THREE.Vector3(-0.3, -0.09, 0),
+    new THREE.Vector3(-0.19, -0.17, -0.2),
+    0.012,
+    mats.headsetBand
+  );
 
   addPart(sphereGeo, mats.shirt, [-0.42, 0.43, 0], [0.22, 0.2, 0.22]);
   addPart(sphereGeo, mats.shirt, [0.42, 0.43, 0], [0.22, 0.2, 0.22]);
@@ -349,6 +389,34 @@ export function createPlayer(scene: THREE.Scene, isMobile: boolean): PlayerRig {
   handle.rotation.y = Math.PI / 2;
   scene.add(handle);
 
+  const laptopBase = addPart(
+    new THREE.BoxGeometry(0.88, 0.035, 0.58),
+    mats.laptop,
+    [1.28, -2.27, 3.58],
+    [1, 1, 1],
+    scene
+  );
+  laptopBase.receiveShadow = !isMobile;
+  const laptopLid = addPart(
+    new THREE.BoxGeometry(0.88, 0.56, 0.03),
+    mats.laptop,
+    [1.28, -2.0, 3.86],
+    [1, 1, 1],
+    scene
+  );
+  laptopLid.rotation.x = -0.2;
+  laptopLid.castShadow = !isMobile;
+
+  const deskGlow = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.2, 0.05),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.6 })
+  );
+  deskGlow.position.set(0, -2.44, 3.19);
+  scene.add(deskGlow);
+  const underDeskLight = new THREE.PointLight(0x38bdf8, 1.1, 6);
+  underDeskLight.position.set(0, -3, 3.4);
+  scene.add(underDeskLight);
+
   let armPose = 0.42;
   let customization = resolveCustomization();
 
@@ -358,6 +426,7 @@ export function createPlayer(scene: THREE.Scene, isMobile: boolean): PlayerRig {
     mats.hair.color.setHex(HAIR_COLORS[customization.hairColor]);
     mats.hairLight.color.setHex(HAIR_LIGHT_COLORS[customization.hairColor]);
     mats.skin.color.setHex(SKIN_COLORS[customization.skinTone]);
+    headsetGroup.visible = customization.headset === 'on';
     capGroup.visible = customization.hairStyle === 'cap';
     shortHair.visible = customization.hairStyle === 'short';
     curlyHair.visible = customization.hairStyle === 'curly';
