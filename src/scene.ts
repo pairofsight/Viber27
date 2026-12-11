@@ -1,7 +1,12 @@
 import * as THREE from 'three';
 import { LN, LX, LY, TY, UN } from './constants.ts';
 import { drawNodeCard } from './logos.ts';
-import { createPlayer, type PlayerMood, type PlayerRig } from './player.ts';
+import {
+  createPlayer,
+  type PlayerCustomization,
+  type PlayerMood,
+  type PlayerRig,
+} from './player.ts';
 import { clamp, type Game } from './sim.ts';
 import type { NodeTypeId, SimEdge, SimNode } from './types.ts';
 import {
@@ -12,6 +17,8 @@ import {
   PACKET_TRAIL_SEGMENTS,
   type RingEffect,
   type VfxSystem,
+  portIn,
+  portOut,
 } from './vfx.ts';
 
 export const worldX = (x: number): number => (x - 480) / 90;
@@ -48,6 +55,7 @@ export interface DraftLink {
   from: SimNode;
   x: number;
   y: number;
+  fromPort?: 'in' | 'out';
 }
 
 const LAYER_W = 1.55;
@@ -278,6 +286,10 @@ export class StudioScene {
     this.camera.updateProjectionMatrix();
   }
 
+  setPlayerCustomization(options: Partial<PlayerCustomization>): void {
+    this.player.setCustomization(options);
+  }
+
   setPointerParallax(clientX: number, clientY: number): void {
     this.pointerNormX = clientX / Math.max(1, window.innerWidth) - 0.5;
     this.pointerNormY = clientY / Math.max(1, window.innerHeight) - 0.5;
@@ -316,7 +328,7 @@ export class StudioScene {
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = open ? '#8798b9' : '#6b74a8';
     ctx.font = '600 18px "Space Grotesk", system-ui, sans-serif';
-    ctx.fillText(`${open ? '' : '🔒 '}KATMAN ${index + 1}`, 320, 39);
+    ctx.fillText(`${open ? '' : '🔒 '}LAYER ${index + 1}`, 320, 39);
     ctx.fillStyle = open ? '#d9f0ff' : '#8a91b2';
     const text = LN[index].toUpperCase();
     let fontSize = 36;
@@ -477,8 +489,9 @@ export class StudioScene {
     if (draft) {
       const posAttr = this.draftGeo.attributes.position as THREE.BufferAttribute;
       const arr = posAttr.array as Float32Array;
-      const ax = draft.from.x + 66;
-      const ay = draft.from.y;
+      const start = draft.fromPort === 'in' ? portIn(draft.from) : portOut(draft.from);
+      const ax = start.x;
+      const ay = start.y;
       for (let j = 0; j < 24; j++) {
         const q = curvePointRaw(ax, ay, draft.x, draft.y, j / 23);
         arr[j * 3] = worldX(q.x);

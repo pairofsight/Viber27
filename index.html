@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Viber27 · 0 → 1M RPS · 3D Mimari Stüdyosu</title>
+    <title>Viber 27 · System Design Studio</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -14,47 +14,110 @@
   <body>
     <div id="boot">
       <i></i>
-      <div>3D Mimari Stüdyosu yükleniyor…</div>
+      <div>Loading the 3D Architecture Studio…</div>
       <div id="bootErr">
-        Bu cihazda 3D sahne açılamıyor (WebGL desteklenmiyor olabilir). Tarayıcıyı güncelleyip tekrar
-        dene ya da başka bir cihazdan aç.
+        The 3D scene cannot open on this device (WebGL may be unavailable). Update the browser or
+        open it on another device.
       </div>
     </div>
 
     <div id="gl"></div>
 
+    <button
+      id="godModeBtn"
+      class="god-mode"
+      type="button"
+      aria-pressed="false"
+      title="Disable budget enforcement and force the system to fail"
+    >GODMODE</button>
+
+    <button
+      id="customizeBtn"
+      class="customize-btn"
+      type="button"
+      aria-expanded="false"
+      aria-controls="customizePanel"
+      title="Customize the developer character"
+    >CHARACTER</button>
+
+    <div id="customizePanel" class="customize-panel" role="dialog" aria-label="Character customization">
+      <div class="customize-head">
+        <strong>Character</strong>
+        <button id="customizeClose" type="button" aria-label="Close character customization">×</button>
+      </div>
+      <label>
+        <span>Outfit</span>
+        <select id="outfitSelect">
+          <option value="olive">Olive</option>
+          <option value="navy">Navy</option>
+          <option value="slate">Slate</option>
+          <option value="crimson">Crimson</option>
+        </select>
+      </label>
+      <label>
+        <span>Hair style</span>
+        <select id="hairStyleSelect">
+          <option value="cap">Cap</option>
+          <option value="short">Short</option>
+          <option value="curly">Curly</option>
+          <option value="long">Long</option>
+        </select>
+      </label>
+      <label>
+        <span>Hair color</span>
+        <select id="hairColorSelect">
+          <option value="brown">Brown</option>
+          <option value="black">Black</option>
+          <option value="blonde">Blonde</option>
+        </select>
+      </label>
+      <label>
+        <span>Skin tone</span>
+        <select id="skinToneSelect">
+          <option value="warm">Warm</option>
+          <option value="medium">Medium</option>
+          <option value="deep">Deep</option>
+        </select>
+      </label>
+    </div>
+
     <div class="top">
-      <h1>0 → 1M RPS · 3D</h1>
+      <h1>Viber 27</h1>
+      <label class="scenario-picker">
+        <span>Scenario pool</span>
+        <select id="scenarioSelect" aria-label="Scenario pool"></select>
+      </label>
       <div class="stats">
-        <div class="card stat"><small>Trafik</small><b id="rps">0</b></div>
-        <div class="card stat"><small>Başarı</small><b id="suc">—</b></div>
+        <div class="card stat"><small>Traffic</small><b id="rps">0</b></div>
+        <div class="card stat"><small>Success</small><b id="suc">—</b></div>
         <div class="card stat"><small>p95</small><b id="lat">—</b></div>
         <div class="card stat">
-          <small>Bütçe</small><b id="cst">0</b>
+          <small>Budget</small><b id="cst">0</b>
           <div class="bar"><i id="bb"></i></div>
         </div>
-        <div class="card stat"><small>Hayat</small><b id="hp">❤❤❤</b></div>
+        <div class="card stat"><small>Lives</small><b id="hp">❤❤❤</b></div>
       </div>
     </div>
 
     <div class="card brief" id="brief">
-      <button class="chip" id="cc" type="button" aria-expanded="true" aria-controls="brief-body" title="Görev penceresini küçült veya genişlet"></button>
+      <button class="chip" id="cc" type="button" aria-expanded="true" aria-controls="brief-body" title="Collapse or expand the task panel"></button>
       <h2 id="tt"></h2>
       <p id="pp"></p>
       <div class="bd" id="brief-body">
         <div class="sus-wrap" id="susWrap">
-          <small id="susTxt">Kararlılık: 0.0 / 8 sn</small>
+          <small id="susTxt">Stability: 0.0 / 8 sec</small>
           <div class="bar"><i id="susBar"></i></div>
         </div>
         <div class="acts">
-          <button id="hb">💡 İpucu</button>
-          <button class="go" id="go">Trafiği başlat ▶</button>
-          <button id="rst" title="Sahneyi sıfırla">↺</button>
-          <button id="mu" title="Ses aç/kapat">🔊</button>
+          <button id="hb">💡 Hint</button>
+          <button class="go" id="go">Start traffic ▶</button>
+          <button id="rst" title="Reset the scene">↺</button>
+          <button id="mu" title="Mute or unmute">🔊</button>
         </div>
         <p class="hint">
-          Bileşeni seç veya katmana sürükle. Bağlamak için düğümü seç, “Bağlantı başlat”a bas ve
-          hedefe dokun. Sağ porttan sürükleme de çalışır; bağlantı çizgisine dokunarak silebilirsin.
+          Select a component or drag it to a layer. To connect, select a node, press “Start connection,”
+          and tap the target. Drag from either node port for a faster direct connection; tap a connection
+          line to remove it.
         </p>
       </div>
     </div>

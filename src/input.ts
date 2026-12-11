@@ -1,4 +1,5 @@
-import { LX, LY, TY, UN } from './constants.ts';
+import { LX, LY, TY } from './constants.ts';
+import { portSideAt } from './connection.ts';
 import { audio } from './audio.ts';
 import type { DraftLink, StudioScene } from './scene.ts';
 import { BOARD_H, clamp, type Game } from './sim.ts';
@@ -40,13 +41,13 @@ export class InputController {
       if (!this.game.N.some(n => n.x === x && Math.abs(n.y - y) < 90)) {
         const created = this.game.tryMk(type, y);
         if (created) this.select(created);
-        else this.cb.onToast('Bütçe sınırı nedeniyle bu bileşen eklenemiyor.');
+        else this.cb.onToast('This component cannot be added because the budget limit was reached.');
         return;
       }
     }
     const created = this.game.tryMk(type, 270);
     if (created) this.select(created);
-    else this.cb.onToast('Bütçe sınırı nedeniyle bu bileşen eklenemiyor.');
+    else this.cb.onToast('This component cannot be added because the budget limit was reached.');
   }
 
   select(node: SimNode | null): void {
@@ -60,7 +61,7 @@ export class InputController {
     this.linkFrom = node;
     this.select(node);
     this.studio.renderer.domElement.classList.add('connection-mode');
-    this.cb.onToast(`Kaynak: <b>${TY[node.t].n}</b>. Şimdi hedef servise dokun.`);
+    this.cb.onToast(`Source: <b>${TY[node.t].n}</b>. Tap the target service now.`);
   }
 
   private clearLinkMode(): void {
@@ -87,30 +88,36 @@ export class InputController {
         this.clearLinkMode();
         if (hit && hit !== source && hit.t !== 'client') {
           if (this.game.E.some(edge => edge.a === source && edge.b === hit)) {
-            this.cb.onToast('Bu bağlantı zaten var.');
+            this.cb.onToast('This connection already exists.');
             this.select(source);
             return;
+          }
+          const advice = this.game.connectionAdvice(source, hit);
+          if (advice) {
+            this.cb.onToast(`⚠️ ${advice.problem} <b>Suggestion:</b> ${advice.suggestion}`);
           }
           this.game.connect(source, hit);
           audio.play('link');
           this.select(hit);
-          this.cb.onToast(`Bağlantı kuruldu: <b>${TY[source.t].n}</b> → <b>${TY[hit.t].n}</b>`);
+          this.cb.onToast(`Connection created: <b>${TY[source.t].n}</b> → <b>${TY[hit.t].n}</b>`);
         } else {
           this.select(source);
           this.cb.onToast(
             hit === source
-              ? 'Bağlantı modu kapatıldı.'
+              ? 'Connection mode closed.'
               : hit
-                ? 'Kullanıcı düğümü bağlantı hedefi olamaz.'
-                : 'Bağlantı iptal edildi.'
+                ? 'The user node cannot be a connection target.'
+                : 'Connection cancelled.'
           );
         }
         return;
       }
 
       if (hit) {
-        if (Math.hypot(pt.x - (hit.x + 66), pt.y - hit.y) <= 30) {
-          this.draftLink = { from: hit, x: pt.x, y: pt.y };
+        const fromPort = portSideAt(hit, pt.x, pt.y);
+        if (fromPort) {
+          this.draftLink = { from: hit, x: pt.x, y: pt.y, fromPort };
+          this.studio.renderer.domElement.classList.add('connection-mode');
           return;
         }
         this.select(hit);
@@ -153,6 +160,10 @@ export class InputController {
           target.t !== 'client' &&
           !this.game.E.some(edge => edge.a === this.draftLink!.from && edge.b === target)
         ) {
+          const advice = this.game.connectionAdvice(this.draftLink.from, target);
+          if (advice) {
+            this.cb.onToast(`⚠️ ${advice.problem} <b>Suggestion:</b> ${advice.suggestion}`);
+          }
           this.game.connect(this.draftLink.from, target);
           audio.play('link');
           this.select(target);
@@ -160,11 +171,13 @@ export class InputController {
         this.draftLink = null;
       }
       this.movingNode = null;
+      this.studio.renderer.domElement.classList.remove('connection-mode');
     });
 
     canvas.addEventListener('pointercancel', () => {
       this.draftLink = null;
       this.movingNode = null;
+      this.studio.renderer.domElement.classList.remove('connection-mode');
     });
   }
 
@@ -174,12 +187,12 @@ export class InputController {
       if (!btn) return;
       this.clearLinkMode();
       const type = btn.dataset.t as Exclude<NodeTypeId, 'client'>;
-      if (this.game.si < UN[type]) {
-        this.cb.onToast(`🔒 Bu bileşen ${UN[type] + 1}. aşamada açılır`);
+      if (!this.game.unlocked(type)) {
+        this.cb.onToast('This component is not available in this scenario yet.');
         return;
       }
       if (!this.game.canAdd(type)) {
-        this.cb.onToast('Bütçe sınırı nedeniyle bu bileşen eklenemiyor.');
+        this.cb.onToast('This component cannot be added because the budget limit was reached.');
         return;
       }
       this.draggingType = type;
@@ -210,7 +223,7 @@ export class InputController {
         const pt = this.studio.screenToBoard(e.clientX, e.clientY);
         const created = this.game.tryMk(type, pt.y);
         if (created) this.select(created);
-        else this.cb.onToast('Bütçe sınırı nedeniyle bu bileşen eklenemiyor.');
+        else this.cb.onToast('This component cannot be added because the budget limit was reached.');
       } else {
         this.addInOpenSlot(type);
       }

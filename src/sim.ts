@@ -1,5 +1,8 @@
-import { TY, ST, LX, LY } from './constants.ts';
-import type { NodeTypeId, SimNode, SimEdge, Stage } from './types.ts';
+import { TY, ST, LX, LY, UN } from './constants.ts';
+import { adviseConnection, type ConnectionAdvice } from './connection-advice.ts';
+import { checkFlow, type FlowIssue } from './flow-check.ts';
+import { findScenario } from './scenarios.ts';
+import type { FixSuggestion, NodeTypeId, SimNode, SimEdge, Stage } from './types.ts';
 
 export const BOARD_W = 960;
 export const BOARD_H = 540;
@@ -32,6 +35,7 @@ export class Game {
 
   si = 0;
   S: Stage = ST[0];
+  scenarioId: string | null = null;
 
   /** traffic ramp target / current / effective-after-spike-multiplier */
   tgt = 0;
@@ -47,6 +51,7 @@ export class Game {
   bad = 0;
   won = false;
   run = false;
+  godMode = false;
 
   succ = 1;
   lat = 0;
@@ -54,9 +59,43 @@ export class Game {
 
   private uid = 0;
   private cb: GameCallbacks;
+  private godModeLives = 3;
 
   constructor(cb: GameCallbacks = {}) {
     this.cb = cb;
+    this.initBoard();
+  }
+
+  get stageCount(): number {
+    return this.scenarioId ? 1 : ST.length;
+  }
+
+  get stageIndex(): number {
+    return this.si;
+  }
+
+  get scenarioTitle(): string {
+    return this.scenarioId ? findScenario(this.scenarioId)?.title ?? 'Scenario' : 'V1.0 · 0→1M';
+  }
+
+  loadScenario(id: string): boolean {
+    const scenario = findScenario(id);
+    if (!scenario) return false;
+    this.scenarioId = id;
+    this.si = 0;
+    this.S = scenario.stage;
+    this.resetRuntime();
+    this.lives = 3;
+    this.initBoard();
+    return true;
+  }
+
+  loadV1(): void {
+    this.scenarioId = null;
+    this.si = 0;
+    this.S = ST[0];
+    this.resetRuntime();
+    this.lives = 3;
     this.initBoard();
   }
 
@@ -129,7 +168,28 @@ export class Game {
   }
 
   canAdd(t: NodeTypeId): boolean {
-    return this.totalCost() + TY[t].cost <= this.S.B;
+    return this.godMode || this.totalCost() + TY[t].cost <= this.S.B;
+  }
+
+  unlocked(t: NodeTypeId): boolean {
+    if (this.S.unlocks) return this.S.unlocks.includes(t);
+    return t === 'client' || this.si >= UN[t];
+  }
+
+  isFreshUnlock(t: NodeTypeId): boolean {
+    return !this.scenarioId && t !== 'client' && this.si === UN[t] && this.si > 0;
+  }
+
+  connectionAdvice(a: SimNode, b: SimNode): ConnectionAdvice | undefined {
+    return adviseConnection(a.t, b.t);
+  }
+
+  checkFlow(): FlowIssue[] {
+    return checkFlow(this);
+  }
+
+  suggestFix(n: SimNode): FixSuggestion | undefined {
+    return TY[n.t].fixes?.[0];
   }
 
   trySetScale(n: SimNode, k: number, big: 0 | 1): boolean {
@@ -137,7 +197,7 @@ export class Game {
     const nextK = Math.round(clamp(k, 1, 60));
     const nextCost = TY[n.t].cost * nextK * (big ? 3.5 : 1);
     const projectedCost = this.totalCost() - this.costOf(n) + nextCost;
-    if (projectedCost > this.S.B) return false;
+    if (!this.godMode && projectedCost > this.S.B) return false;
 
     n.k = nextK;
     n.big = big;
@@ -276,13 +336,17 @@ export class Game {
   private winStage(): void {
     this.won = true;
     this.run = false;
-    const last = this.si === ST.length - 1;
+    const last = this.scenarioId !== null || this.si === ST.length - 1;
     this.cb.onWinStage?.(this.S, last);
   }
 
   /** Call after the player dismisses the "stage cleared" screen. */
   advanceStage(): void {
     if (!this.won) return;
+    if (this.scenarioId) {
+      this.loadScenario(this.scenarioId);
+      return;
+    }
     const last = this.si === ST.length - 1;
     this.si = last ? 0 : this.si + 1;
     this.S = ST[this.si];
@@ -303,24 +367,12 @@ export class Game {
 
   /** Call after the player dismisses the "system crashed" screen. */
   resetAfterGameOver(): void {
-    this.lives = 3;
-    this.si = 0;
-    this.S = ST[0];
-    this.tgt = 0;
-    this.R = 0;
-    this.RR = 0;
-    this.tm = 0;
-    this.run = false;
-    this.won = false;
-    this.sus = 0;
-    this.bad = 0;
-    this.succ = 1;
-    this.lat = 0;
-    this.initBoard();
+    if (this.scenarioId) this.loadScenario(this.scenarioId);
+    else this.loadV1();
   }
 
   startTraffic(): boolean {
-    if (this.totalCost() > this.S.B) return false;
+    if (!this.godMode && this.totalCost() > this.S.B) return false;
     this.run = true;
     this.won = false;
     this.sus = 0;
@@ -334,6 +386,53 @@ export class Game {
     this.tgt = 0;
     this.sus = 0;
     this.bad = 0;
+  }
+
+  toggleGodMode(): boolean {
+    this.godMode = !this.godMode;
+    if (this.godMode) this.prepareSystemFailure();
+    else this.restoreFromGodMode();
+    return this.godMode;
+  }
+
+  private prepareSystemFailure(): void {
+    this.godModeLives = this.lives;
+    this.lives = 1;
+    this.run = true;
+    this.tgt = this.S.r;
+    this.R = this.S.r;
+    this.RR = this.S.r;
+    this.sus = 0;
+    this.bad = 3;
+    this.succ = 0;
+    this.won = false;
+  }
+
+  private restoreFromGodMode(): void {
+    this.lives = this.godModeLives;
+    this.run = false;
+    this.tgt = 0;
+    this.R = 0;
+    this.RR = 0;
+    this.sus = 0;
+    this.bad = 0;
+    this.succ = 1;
+    this.won = false;
+  }
+
+  private resetRuntime(): void {
+    this.tgt = 0;
+    this.R = 0;
+    this.RR = 0;
+    this.tm = 0;
+    this.blk = 0;
+    this.acc = 0;
+    this.run = false;
+    this.won = false;
+    this.sus = 0;
+    this.bad = 0;
+    this.succ = 1;
+    this.lat = 0;
   }
 
   removeNode(n: SimNode): void {

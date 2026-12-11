@@ -1,6 +1,7 @@
-import { LY, ST, TY, UN } from './constants.ts';
+import { LY, TY } from './constants.ts';
 import { audio } from './audio.ts';
 import { renderNodeSvg } from './logos.ts';
+import { SCENARIO_POOL } from './scenarios.ts';
 import { clamp, type Game } from './sim.ts';
 import type { NodeTypeId, SimNode, Stage } from './types.ts';
 
@@ -17,6 +18,8 @@ export class GameUI {
   private readonly cstEl = el<HTMLElement>('cst');
   private readonly bbEl = el<HTMLElement>('bb');
   private readonly hpEl = el<HTMLElement>('hp');
+  private readonly godModeBtnEl = el<HTMLButtonElement>('godModeBtn');
+  private readonly scenarioSelectEl = el<HTMLSelectElement>('scenarioSelect');
   private readonly briefEl = el<HTMLElement>('brief');
   private readonly ccEl = el<HTMLButtonElement>('cc');
   private readonly ttEl = el<HTMLElement>('tt');
@@ -36,6 +39,7 @@ export class GameUI {
 
   private toastTimer: number | undefined;
   private selected: SimNode | null = null;
+  private hintIndex = 0;
   private briefCollapsed = false;
   private briefPointerOver = false;
   private briefFocused = false;
@@ -48,7 +52,8 @@ export class GameUI {
   constructor(
     private readonly game: Game,
     private readonly onBoardChanged: () => void,
-    private readonly onNodeAction: (node: SimNode, action: string) => void
+    private readonly onNodeAction: (node: SimNode, action: string) => void,
+    private readonly onScenarioChanged: () => void
   ) {
     this.ccEl.addEventListener('click', () => {
       this.briefCollapsed = !this.briefCollapsed;
@@ -83,15 +88,57 @@ export class GameUI {
       this.muBtn.textContent = muted ? '🔇' : '🔊';
     });
 
+    this.godModeBtnEl.addEventListener('click', () => {
+      const enabled = this.game.toggleGodMode();
+      this.godModeBtnEl.classList.toggle('on', enabled);
+      this.godModeBtnEl.setAttribute('aria-pressed', String(enabled));
+      this.godModeBtnEl.textContent = enabled ? 'GODMODE ON' : 'GODMODE';
+      this.syncStage();
+      this.syncHud();
+      this.toast(
+        enabled
+          ? 'GODMODE enabled: budget disabled and system forced to fail.'
+          : 'GODMODE disabled: normal budget enforcement restored.'
+      );
+    });
+
     this.goBtn.addEventListener('click', () => {
+      const flowError = this.game.checkFlow().find(issue => issue.level === 'error');
+      if (flowError) {
+        this.toast(`⚠️ <b>${flowError.title}</b> ${flowError.fix}`);
+        return;
+      }
       if (!this.game.startTraffic()) {
-        this.toast('Bütçe sınırı aşıldığı için trafik başlatılamıyor.');
+        this.toast('Traffic cannot start because the budget limit was exceeded.');
       }
       this.syncStage();
     });
 
     this.hbBtn.addEventListener('click', () => {
-      this.toast(`💡 ${this.game.S.h}`);
+      const hints = this.game.S.hints ?? [];
+      if (!hints.length) {
+        this.toast('Compare target RPS, read/write ratio, and bottleneck measurements first.');
+        return;
+      }
+      const hint = hints[Math.min(this.hintIndex, hints.length - 1)];
+      const label = hint.level === 'constraint'
+        ? 'Constraint'
+        : hint.level === 'tradeoff'
+          ? 'Trade-off'
+          : 'Direction';
+      this.hintIndex = Math.min(this.hintIndex + 1, hints.length);
+      this.toast(`💡 <b>${label} ${Math.min(this.hintIndex, hints.length)}/${hints.length}</b> ${hint.text}`);
+    });
+
+    this.scenarioSelectEl.addEventListener('change', () => {
+      const id = this.scenarioSelectEl.value;
+      if (id === 'v1') this.game.loadV1();
+      else this.game.loadScenario(id);
+      this.hintIndex = 0;
+      this.selected = null;
+      this.syncInspector(null);
+      this.onScenarioChanged();
+      this.syncStage();
     });
 
     this.rstBtn.addEventListener('click', () => {
@@ -101,7 +148,7 @@ export class GameUI {
       this.syncInspector(null);
       this.syncStage();
       this.onBoardChanged();
-      this.toast('↺ Sahne başlangıç düğümlerine sıfırlandı.');
+      this.toast('↺ Scene reset to its starting nodes.');
     });
 
     this.inspEl.addEventListener('click', e => {
@@ -166,7 +213,7 @@ export class GameUI {
     const toggle = this.palEl.querySelector<HTMLButtonElement>('[data-pal-toggle]');
     if (toggle) {
       toggle.setAttribute('aria-expanded', String(expanded));
-      toggle.textContent = expanded ? 'Gizle' : 'Göster';
+      toggle.textContent = expanded ? 'Hide' : 'Show';
     }
     this.layout();
   }
@@ -198,8 +245,8 @@ export class GameUI {
 
   showGameOver(onRestart: () => void): void {
     this.showEnd(
-      '<div class="big">💥</div><h2>Sistem çöktü</h2><p>3 kesinti oldu. Mimariyi gözden geçirip baştan başla.</p>',
-      'Yeniden başla',
+      '<div class="big">💥</div><h2>System crashed</h2><p>Three outages occurred. Review the architecture and start again.</p>',
+      'Restart',
       onRestart
     );
   }
@@ -207,7 +254,7 @@ export class GameUI {
   showWinStage(stage: Stage, last: boolean, onNext: () => void): void {
     this.showEnd(
       `<div class="big">${last ? '🏆' : '✅'}</div><h2>${stage.t}</h2><p>📖 ${stage.l}</p>`,
-      last ? 'Baştan oyna' : 'Sonraki aşama ▶',
+      last ? 'Play from the beginning' : 'Next stage ▶',
       onNext
     );
   }
@@ -218,34 +265,45 @@ export class GameUI {
     );
     const buttons = keys
       .map(k => {
-        const locked = this.game.si < UN[k];
-        const fresh = this.game.si === UN[k] && this.game.si > 0;
+        const locked = !this.game.unlocked(k);
+        const fresh = this.game.isFreshUnlock(k);
         const overBudget = !locked && !this.game.canAdd(k);
         const cls = [locked && 'lock', fresh && 'fresh', overBudget && 'budget-limit'].filter(Boolean).join(' ');
-        const title = `${TY[k].n} · Maliyet ${TY[k].cost}${overBudget ? ' · Bütçe sınırı' : ''}`;
+        const title = `${TY[k].n} · Cost ${TY[k].cost}${overBudget ? ' · Budget limit' : ''}`;
         return `<button data-t="${k}" class="${cls}" aria-disabled="${locked || overBudget}" title="${title}">${renderNodeSvg(k)}${TY[k].n}${locked ? ' 🔒' : ''}</button>`;
       })
       .join('');
-    this.palEl.innerHTML = `<div class="pal-head"><strong>Servisler</strong><button type="button" data-pal-toggle aria-controls="pal-items">Gizle</button></div><div class="pal-items" id="pal-items">${buttons}</div>`;
+    this.palEl.innerHTML = `<div class="pal-head"><strong>Services</strong><button type="button" data-pal-toggle aria-controls="pal-items">Hide</button></div><div class="pal-items" id="pal-items">${buttons}</div>`;
     this.updatePaletteDisclosure();
   }
 
   syncStage(): void {
     const stage = this.game.S;
-    const keys = Object.keys(UN) as Array<Exclude<NodeTypeId, 'client'>>;
-    const freshlyUnlocked = keys.filter(k => UN[k] === this.game.si && this.game.si > 0);
-    const openLayers = new Set([0, ...keys.filter(k => this.game.si >= UN[k]).map(k => LY[k])]).size;
+    const keys = (Object.keys(TY) as NodeTypeId[])
+      .filter((k): k is Exclude<NodeTypeId, 'client'> => k !== 'client');
+    const freshlyUnlocked = keys.filter(k => this.game.isFreshUnlock(k));
+    const openLayers = new Set([0, ...keys.filter(k => this.game.unlocked(k)).map(k => LY[k])]).size;
 
-    this.ccEl.textContent = `Seviye ${this.game.si + 1}/${ST.length} · ${openLayers}/6 katman`;
+    this.hintIndex = 0;
+    this.ccEl.textContent = `Level ${this.game.stageIndex + 1}/${this.game.stageCount} · ${openLayers}/6 layers`;
+    this.godModeBtnEl.classList.toggle('on', this.game.godMode);
+    this.godModeBtnEl.setAttribute('aria-pressed', String(this.game.godMode));
+    this.godModeBtnEl.textContent = this.game.godMode ? 'GODMODE ON' : 'GODMODE';
     this.ttEl.textContent = stage.t;
     this.ppEl.textContent = stage.p;
     this.goBtn.disabled = this.game.run;
-    this.goBtn.textContent = this.game.run ? 'Trafik akıyor…' : 'Trafiği başlat ▶';
+    this.goBtn.textContent = this.game.run ? 'Traffic running…' : 'Start traffic ▶';
+    this.scenarioSelectEl.innerHTML =
+      `<option value="v1">V1.0 · 0→1M</option>${SCENARIO_POOL.map(
+        scenario => `<option value="${scenario.id}">${scenario.title} · ${scenario.category}</option>`
+      ).join('')}`;
+    this.scenarioSelectEl.value = this.game.scenarioId ?? 'v1';
+    this.scenarioSelectEl.title = this.game.scenarioTitle;
     this.renderPalette();
 
     if (freshlyUnlocked.length > 0 && !this.game.run) {
       this.toast(
-        `🔓 Yeni bileşen: <b>${freshlyUnlocked.map(k => TY[k].n).join(', ')}</b>`
+        `🔓 New component: <b>${freshlyUnlocked.map(k => TY[k].n).join(', ')}</b>`
       );
       audio.play('unlock');
     }
@@ -263,7 +321,7 @@ export class GameUI {
 
     const def = TY[selected.t];
     const cap = this.game.capOf(selected);
-    const capText = Number.isFinite(cap) ? `${Math.round(cap).toLocaleString('tr-TR')} RPS` : 'Sınırsız';
+    const capText = Number.isFinite(cap) ? `${Math.round(cap).toLocaleString('en-US')} RPS` : 'Unlimited';
     this.inspEl.classList.add('on');
 
     const scaleButtons = def.sc
@@ -276,10 +334,12 @@ export class GameUI {
       : '';
 
     const deleteButton =
-      selected.t === 'client' ? '' : '<button data-a="✕" class="no">Sil</button>';
-    const connectButton = '<button data-a="link" class="connect">Bağlantı başlat</button>';
+      selected.t === 'client' ? '' : '<button data-a="✕" class="no">Delete</button>';
+    const connectButton = '<button data-a="link" class="connect">Start connection</button>';
+    const fix = this.game.suggestFix(selected);
+    const knowledge = `<div class="component-knowledge"><small>${def.what}</small><small>${def.why}</small><small>${def.analogy}</small><small>Examples: ${def.examples.join(', ')}</small>${fix ? `<b>Suggestion:</b> ${fix.title} · ${fix.why}` : ''}</div>`;
 
-    this.inspEl.innerHTML = `<div class="ii">${renderNodeSvg(selected.t, 'insp-ico')} <b>${def.n}</b><small>yük ${Math.round(selected.u * 100)}% · kapasite ${capText} · maliyet ${this.game.costOf(selected).toLocaleString('tr-TR')}</small></div>${connectButton}${scaleButtons}${deleteButton}`;
+    this.inspEl.innerHTML = `<div class="ii">${renderNodeSvg(selected.t, 'insp-ico')} <b>${def.n}</b><small>load ${Math.round(selected.u * 100)}% · capacity ${capText} · cost ${this.game.costOf(selected).toLocaleString('en-US')}</small></div>${connectButton}${scaleButtons}${deleteButton}${knowledge}`;
     this.layout();
   }
 
@@ -288,26 +348,32 @@ export class GameUI {
     const stage = this.game.S;
     const targetSec = stage.sec ?? 8;
 
-    this.rpsEl.textContent = Math.round(this.game.RR).toLocaleString('tr-TR');
+    this.rpsEl.textContent = Math.round(this.game.RR).toLocaleString('en-US');
     this.sucEl.textContent = active ? `${Math.round(this.game.succ * 100)}%` : '—';
     this.latEl.textContent = active ? `${Math.round(this.game.lat * 1.8)} ms` : '—';
-    this.cstEl.textContent = `${this.game.cst.toLocaleString('tr-TR')} / ${stage.B.toLocaleString('tr-TR')}`;
-    this.bbEl.style.width = `${clamp((this.game.cst / stage.B) * 100, 0, 100)}%`;
-    this.bbEl.style.background = this.game.cst > stage.B ? 'var(--bad)' : '';
+    if (this.game.godMode) {
+      this.cstEl.textContent = 'UNLIMITED';
+      this.bbEl.style.width = '100%';
+      this.bbEl.style.background = 'var(--bad)';
+    } else {
+      this.cstEl.textContent = `${this.game.cst.toLocaleString('en-US')} / ${stage.B.toLocaleString('en-US')}`;
+      this.bbEl.style.width = `${clamp((this.game.cst / stage.B) * 100, 0, 100)}%`;
+      this.bbEl.style.background = this.game.cst > stage.B ? 'var(--bad)' : '';
+    }
     this.hpEl.textContent = '❤'.repeat(this.game.lives) + '🖤'.repeat(3 - this.game.lives);
     this.palEl.querySelectorAll<HTMLButtonElement>('button[data-t]').forEach(button => {
       const type = button.dataset.t as Exclude<NodeTypeId, 'client'>;
-      const locked = this.game.si < UN[type];
+      const locked = !this.game.unlocked(type);
       const overBudget = !locked && !this.game.canAdd(type);
       button.classList.toggle('budget-limit', overBudget);
       button.setAttribute('aria-disabled', String(locked || overBudget));
-      button.title = `${TY[type].n} · Maliyet ${TY[type].cost}${overBudget ? ' · Bütçe sınırı' : ''}`;
+      button.title = `${TY[type].n} · Cost ${TY[type].cost}${overBudget ? ' · Budget limit' : ''}`;
     });
 
     if (this.game.run) {
       this.susWrapEl.style.display = 'block';
       this.susBarEl.style.width = `${clamp((this.game.sus / targetSec) * 100, 0, 100)}%`;
-      this.susTxtEl.textContent = `Kararlılık: ${this.game.sus.toFixed(1)} / ${targetSec} sn`;
+      this.susTxtEl.textContent = `Stability: ${this.game.sus.toFixed(1)} / ${targetSec} sec`;
     } else {
       this.susWrapEl.style.display = 'none';
     }

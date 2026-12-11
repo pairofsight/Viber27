@@ -1,59 +1,105 @@
-# Viber27 · 0 → 1M RPS · 3D Mimari Stüdyosu
+# Viber27 · System Design Architecture Studio
 
-Sistem tasarımı (System Design) mülakat kavramlarını **0'dan 1.000.000 RPS'e** ölçeklenen interaktif bir 3B mimari simülasyon oyunu üzerinden öğreten Vite + TypeScript + Three.js web uygulaması.
+An interactive 3D system design game built with Vite, TypeScript, and Three.js. It teaches architecture trade-offs through a 0 to 1M RPS progression and a broader scenario pool.
 
-## Özellikler
+## Features
 
-- **Üçüncü Şahıs 3B Stüdyo Sahnesi (Three.js):** Önünde 6 holografik mimari katmanı bulunan masada çalışan prosedürel 3B mühendis (yük durumuna göre hızlanan yazma animasyonu, stres göstergesi, zafer ve kesinti tepkileri).
-- **6 Mimari Katman & 11 Bileşen:**
-  1. **Kullanıcı** (`Kullanıcılar`)
-  2. **Edge** (`CDN`, `Rate Limiter`)
-  3. **Gateway** (`Load Balancer`)
-  4. **Compute** (`API Servisi` — yatay `×k` ve dikey `⬆` ölçekleme)
-  5. **Cache · Kuyruk · CB** (`Redis Cache`, `Kafka`, `Consistent Hash`, `Circuit Breaker`)
-  6. **Veri** (`Postgres`, `Read Replica`)
-- **8 Aşamalı İlerleme & System Design Primer Notları:**
-  1. **Sabah trafiği (3.500 RPS):** Dikey / yatay API ölçekleme
-  2. **Okuma dalgası (9.000 RPS):** Cache-aside (Redis)
-  3. **Sharding (30.000 RPS):** DB sharding & Read Replica
-  4. **Bot saldırısı (24.000 RPS, %40 bot):** Rate Limiter (429 erken reddetme)
-  5. **Yazma sıçraması (12.000 RPS · 2× spike):** Kafka kuyruk tamponlaması
-  6. **Hot shard (30.000 RPS · skew):** Consistent Hashing yönlendirmesi
-  7. **Circuit breaker (8.000 RPS · periyodik DB yavaşlaması):** Hızlı fallback & cascading failure önleme
-  8. **Final: 1M RPS (1.000.000 RPS):** Tüm katmanlar bütçe kısıtı altında birlikte
-- **Canlı Kapasite & Akış Simülasyonu:** Saniyede 10 adımda (`tick(0.1)`) yönlendirme, p95 gecikme, başarı oranı, maliyet ve Kafka kuyruk doluluğu hesaplanır.
-- **Liquid Glass Arayüz & Mobil Uyumluluk:** `Space Grotesk` tipografi, duyarlı mobil güvenli alan boşlukları (`env(safe-area-inset-*)`), portre ekranda altı katmanı kadraja alan kamera, dokunmatik sürükle-bırak ve Web Audio prosedürel ses efektleri.
+- Third-person 3D studio with a procedural engineer, animated workload, and responsive camera.
+- Reference-style developer character and workstation with cap, t-shirt, desk, monitor, lamp, keyboard, mug, and typing animation.
+- Right-middle character customizer for outfit, hair style, hair color, and skin tone.
+- Six architecture layers and eleven core components.
+- Eight-stage 0 to 1M RPS progression.
+- Thirteen playable scenarios from System Design Primer and System Design Playground.
+- Progressive hints with constraint, trade-off, and direction levels.
+- Component knowledge, fix suggestions, connection advice, and flow health checks.
+- Top-right GODMODE control that disables budget enforcement and forces an immediate system failure for testing.
+- Budget enforcement, traffic simulation, p95 latency, success ratio, and Kafka queue state.
+- Touch and mouse controls, Web Audio effects, and responsive HUD.
+- Direct cable drawing from either node port with crosshair feedback.
 
-## Mimari & Klasör Yapısı
+## Scenario Pool
+
+The scenario pool adapts content from:
+
+- `donnemartin/system-design-primer`
+- `JoaoGeraldes/system-design-playground`
+
+Current scenarios:
+
+- URL Shortener
+- Too Many Users
+- The DB Is Melting
+- Reads vs Writes
+- Slow Tasks
+- Global Scale
+- Twitter Timeline
+- Query Cache
+- Web Crawler
+- Sales Rank
+- Social Graph
+- Scaling to Millions
+- Mint Financial Ingestion
+
+Scenario definitions live in `src/scenarios.ts`. Each scenario includes a traffic target, budget, available components, three progressive hints, solution notes, and source mapping.
+
+## Architecture
 
 ```text
-├── index.html          # Vite giriş sayfası & Liquid Glass HUD yerleşimi
-├── package.json        # Three.js, Vite, TypeScript, Vitest
-├── tsconfig.json       # Katı TypeScript yapılandırması
-├── vite.config.ts
-├── src/
-│   ├── types.ts        # Paylaşılan tipler (SimNode, SimEdge, Stage, NodeTypeId)
-│   ├── constants.ts    # 6 katman, 11 bileşen tanımı, 8 aşama parametreleri
-│   ├── sim.ts          # DOM'dan bağımsız simülasyon ve yönlendirme motoru (Game)
-│   ├── logos.ts        # Vektör servis logoları ve 3B düğüm kartı canvas çizimi
-│   ├── vfx.ts          # Parçacıklar, kıvılcımlar, halkalar ve Bezier eğri yardımcıları
-│   ├── player.ts       # Prosedürel 3B mühendis karakteri
-│   ├── scene.ts        # Three.js 3B sahne, katman panelleri, düğümler, bağlantılar
-│   ├── input.ts        # Fare ve dokunmatik raycasting, sürükle-bırak, bağlama
-│   ├── audio.ts        # Web Audio API prosedürel ses sentezleyici
-│   ├── ui.ts           # HUD, görev kartı, düğüm inspektörü, bildirimler, modallar
-│   ├── style.css       # Liquid Glass tasarım, mobil kurallar, reduced-motion
-│   └── main.ts         # Ana döngü, WebGL hata yakalama ve modül orkestrasyonu
-└── tests/
-    └── sim.test.ts     # 8 aşama için 14 otomatik Vitest regresyon testi
+index.html             # App entry and HUD
+src/
+  constants.ts         # Layers, components, v1 stages
+  scenarios.ts         # Primer and Playground scenario pool
+  types.ts             # Shared domain types
+  sim.ts               # Traffic, capacity, budget, stage and scenario state
+  connection-advice.ts # Known bad connection rules
+  flow-check.ts        # App-style topology health checks
+  input.ts             # Pointer, drag, connection and palette input
+  ui.ts                # HUD, hints, scenario picker, inspector and modals
+  scene.ts             # Three.js scene and architecture board
+  player.ts            # Procedural engineer
+  logos.ts             # Component card rendering
+  vfx.ts               # Traffic particles and effects
+  style.css            # Responsive interface and animation styles
+tests/
+  sim.test.ts          # V1 simulation, budget and progression
+  scenarios.test.ts    # Scenario pool and hint validation
+  playground.test.ts   # Component knowledge, connection and flow checks
 ```
 
-## Kurulum ve Çalıştırma
+## Run
 
 ```bash
 npm install
-npm run dev      # Geliştirme sunucusu (http://localhost:5173)
-npm test         # 14 Vitest simülasyon testi
-npm run build    # TypeScript tip kontrolü (tsc -b) + üretim derlemesi (dist/)
-npm run preview  # Üretim derlemesini önizleme
+npm run dev
+npm test
+npm run build
+npm run preview
 ```
+
+The development server defaults to `http://localhost:5173`.
+
+## Hint Rules
+
+Hints are intentionally progressive:
+
+1. Constraint: identify the target, ratio, or bottleneck.
+2. Trade-off: compare competing architecture decisions.
+3. Direction: point toward the right kind of layer or path.
+
+The full solution is kept in scenario solution notes and is not shown in hint text.
+
+## Source Mapping
+
+- Primer URL Shortener → `solutions/system_design/pastebin/README.md`
+- Primer Twitter Timeline → `solutions/system_design/twitter/README.md`
+- Primer Query Cache → `solutions/system_design/query_cache/README.md`
+- Primer Web Crawler → `solutions/system_design/web_crawler/README.md`
+- Primer Sales Rank → `solutions/system_design/sales_rank/README.md`
+- Primer Social Graph → `solutions/system_design/social_graph/README.md`
+- Primer Scaling AWS → `solutions/system_design/scaling_aws/README.md`
+- Primer Mint → `solutions/system_design/mint/README.md`
+- Playground Too Many Users → `src/content/templates/foundations/02-more-users.json`
+- Playground DB Melting → `src/content/templates/foundations/04-database-bottleneck.json`
+- Playground Reads vs Writes → `src/content/templates/04-reads-vs-writes.json`
+- Playground Slow Tasks → `src/content/templates/05-slow-tasks.json`
+- Playground Global Scale → `src/content/templates/11-global-scale.json`

@@ -1,6 +1,14 @@
 export type NodeTypeId =
   | 'client' | 'cdn' | 'rl' | 'lb' | 'api' | 'redis' | 'kafka' | 'ch' | 'cb' | 'db' | 'rep';
 
+export type ComponentCategory = 'external' | 'edge' | 'routing' | 'compute' | 'data' | 'async';
+
+export interface FixSuggestion {
+  title: string;
+  why: string;
+  action?: 'add-copy' | 'scale' | 'cache' | 'replica' | 'shard';
+}
+
 export interface NodeTypeDef {
   /** Display name shown in the UI */
   n: string;
@@ -8,6 +16,18 @@ export interface NodeTypeDef {
   e: string;
   /** Accent color, e.g. '#047857' */
   c: string;
+  /** component family used by connection rules and app-style guidance */
+  category: ComponentCategory;
+  /** short plain-language explanation */
+  what: string;
+  /** why this component exists */
+  why: string;
+  /** concrete analogy for learning */
+  analogy: string;
+  /** popular implementation examples */
+  examples: string[];
+  /** ordered fixes to try when this component is overloaded */
+  fixes?: FixSuggestion[];
   /** Monthly-ish cost unit counted against the stage budget */
   cost: number;
   /** Max throughput this node can sustain, per unit of k. Omitted = unlimited (e.g. clients). */
@@ -44,7 +64,16 @@ export interface SimEdge {
   born?: number;
 }
 
+export type HintLevel = 'constraint' | 'tradeoff' | 'direction';
+
+export interface HintStep {
+  level: HintLevel;
+  text: string;
+}
+
 export interface Stage {
+  /** stable scenario or stage identifier */
+  id?: string;
   /** short category label, e.g. 'Sharding' */
   c: string;
   /** stage title shown in the brief card */
@@ -57,6 +86,12 @@ export interface Stage {
   rd: number;
   /** cost budget for this stage */
   B: number;
+  /** components available in this scenario; when omitted, the v1 stage unlock table is used */
+  unlocks?: NodeTypeId[];
+  /** progressive hints that expose constraints and trade-offs without giving the full answer */
+  hints?: HintStep[];
+  /** internal solution notes used by post-mortem and test validation */
+  solution?: string[];
   /** fraction of traffic that is malicious bot traffic (rate-limiter stages) */
   b?: number;
   /** fraction of traffic that is static content servable from a CDN */
@@ -69,8 +104,21 @@ export interface Stage {
   deg?: number;
   /** seconds the success/budget condition must be sustained to win the stage (default 8) */
   sec?: number;
-  /** hint text shown on demand */
-  h: string;
   /** lesson / System Design Primer note shown on winning the stage */
   l: string;
+}
+
+export interface ScenarioDefinition {
+  id: string;
+  title: string;
+  summary: string;
+  category: string;
+  difficulty: 1 | 2 | 3;
+  section?: 'foundation' | 'template' | 'experiment';
+  source: {
+    repo: 'donnemartin/system-design-primer' | 'JoaoGeraldes/system-design-playground';
+    path: string;
+    label: string;
+  };
+  stage: Stage;
 }

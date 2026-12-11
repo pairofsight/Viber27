@@ -93,10 +93,10 @@ export function drawNodeCard(canvas: HTMLCanvasElement, node: SimNode, selected:
   ctx.fillText(def.n, 186, 114);
 
   const sub = def.sc
-    ? `×${node.k}${node.big ? ' · ⬆ dikey' : ''}${node.t === 'kafka' ? ` · kuyruk ${Math.round(node.q / 1000)}k` : ''}`
+    ? `×${node.k}${node.big ? ' · ⬆ vertical' : ''}${node.t === 'kafka' ? ` · queue ${Math.round(node.q / 1000)}k` : ''}`
     : node.t === 'client'
-      ? 'giriş noktası'
-      : 'sabit kapasite';
+      ? 'entry point'
+      : 'fixed capacity';
 
   ctx.fillStyle = '#9aa3d6';
   ctx.font = '30px "Space Grotesk", system-ui, sans-serif';

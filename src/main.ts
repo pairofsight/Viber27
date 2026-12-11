@@ -1,7 +1,7 @@
 import './style.css';
 import { audio } from './audio.ts';
 import { InputController } from './input.ts';
-import type { PlayerMood } from './player.ts';
+import type { PlayerCustomization, PlayerMood } from './player.ts';
 import { StudioScene } from './scene.ts';
 import { Game } from './sim.ts';
 import type { SimNode } from './types.ts';
@@ -13,6 +13,39 @@ function showBootError(): void {
   const errEl = document.getElementById('bootErr');
   if (spinner) spinner.style.display = 'none';
   if (errEl) errEl.style.display = 'block';
+}
+
+function setupCustomization(studio: StudioScene): void {
+  const button = document.getElementById('customizeBtn') as HTMLButtonElement | null;
+  const panel = document.getElementById('customizePanel');
+  const close = document.getElementById('customizeClose') as HTMLButtonElement | null;
+  const outfit = document.getElementById('outfitSelect') as HTMLSelectElement | null;
+  const hairStyle = document.getElementById('hairStyleSelect') as HTMLSelectElement | null;
+  const hairColor = document.getElementById('hairColorSelect') as HTMLSelectElement | null;
+  const skinTone = document.getElementById('skinToneSelect') as HTMLSelectElement | null;
+  if (!button || !panel || !close || !outfit || !hairStyle || !hairColor || !skinTone) return;
+
+  const apply = (): void => {
+    const options: Partial<PlayerCustomization> = {
+      outfit: outfit.value as PlayerCustomization['outfit'],
+      hairStyle: hairStyle.value as PlayerCustomization['hairStyle'],
+      hairColor: hairColor.value as PlayerCustomization['hairColor'],
+      skinTone: skinTone.value as PlayerCustomization['skinTone'],
+    };
+    studio.setPlayerCustomization(options);
+  };
+
+  const setOpen = (open: boolean): void => {
+    panel.classList.toggle('on', open);
+    button.setAttribute('aria-expanded', String(open));
+  };
+
+  button.addEventListener('click', () => setOpen(!panel.classList.contains('on')));
+  close.addEventListener('click', () => setOpen(false));
+  for (const select of [outfit, hairStyle, hairColor, skinTone]) {
+    select.addEventListener('change', apply);
+  }
+  apply();
 }
 
 function bootstrap(): void {
@@ -33,6 +66,8 @@ function bootstrap(): void {
     return;
   }
 
+  setupCustomization(studio);
+
   const vfx = new VfxSystem();
   let ui: GameUI;
   let input: InputController;
@@ -45,7 +80,7 @@ function bootstrap(): void {
     onLose: livesLeft => {
       studio.shake();
       audio.play('bad');
-      ui.toast(`⚠️ <b>Kesinti!</b> Başarı %50’nin altına düştü. Kalan hayat: ${livesLeft}`);
+      ui.toast(`⚠️ <b>Outage!</b> Success fell below 50%. Lives left: ${livesLeft}`);
     },
     onGameOver: () => {
       studio.shake();
@@ -87,7 +122,7 @@ function bootstrap(): void {
       updated = game.trySetScale(node, node.k + 10, node.big);
     }
     if (!updated) {
-      ui.toast('Bütçe sınırı nedeniyle ölçekleme uygulanamadı.');
+      ui.toast('Scaling was rejected because the budget limit was reached.');
       return;
     }
     vfx.addRing(node.x, node.y);
@@ -99,7 +134,8 @@ function bootstrap(): void {
     () => {
       input.select(null);
     },
-    handleNodeAction
+    handleNodeAction,
+    () => input.select(null)
   );
 
   input = new InputController(game, studio, palEl, {
