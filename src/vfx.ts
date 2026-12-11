@@ -38,12 +38,17 @@ export const portOut = (n: SimNode): { x: number; y: number } => ({ x: n.x + 66,
 export const portIn = (n: SimNode): { x: number; y: number } => ({ x: n.x - 66, y: n.y });
 
 export function curvePoint(a: SimNode, b: SimNode, t: number): Point3D {
-  const A = portOut(a);
-  const B = portIn(b);
-  const dx = Math.max(60, (B.x - A.x) / 2);
+  const A = a.x <= b.x ? portOut(a) : portIn(a);
+  const B = a.x <= b.x ? portIn(b) : portOut(b);
+  const span = Math.max(60, Math.abs(B.x - A.x) / 2);
+  const dir = a.x <= b.x ? 1 : -1;
   const u = 1 - t;
   return {
-    x: u * u * u * A.x + 3 * u * u * t * (A.x + dx) + 3 * u * t * t * (B.x - dx) + t * t * t * B.x,
+    x:
+      u * u * u * A.x +
+      3 * u * u * t * (A.x + dir * span) +
+      3 * u * t * t * (B.x - dir * span) +
+      t * t * t * B.x,
     y: u * u * u * A.y + 3 * u * u * t * A.y + 3 * u * t * t * B.y + t * t * t * B.y,
     z: 0.12 + 0.42 * Math.sin(Math.PI * t),
   };
@@ -54,12 +59,17 @@ export function curvePointRaw(
   ay: number,
   bx: number,
   by: number,
-  t: number
+  t: number,
+  dir: 1 | -1 = bx >= ax ? 1 : -1
 ): Point3D {
-  const dx = Math.max(60, (bx - ax) / 2);
+  const span = Math.max(60, Math.abs(bx - ax) / 2);
   const u = 1 - t;
   return {
-    x: u * u * u * ax + 3 * u * u * t * (ax + dx) + 3 * u * t * t * (bx - dx) + t * t * t * bx,
+    x:
+      u * u * u * ax +
+      3 * u * u * t * (ax + dir * span) +
+      3 * u * t * t * (bx - dir * span) +
+      t * t * t * bx,
     y: u * u * u * ay + 3 * u * u * t * ay + 3 * u * t * t * by + t * t * t * by,
     z: 0.16 + 0.42 * Math.sin(Math.PI * t),
   };

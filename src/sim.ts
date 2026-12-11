@@ -10,8 +10,22 @@ export const KAFKA_QUEUE_MAX = 100000;
 
 export const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 
-const isReadTarget = (x: SimNode): boolean => x.t === 'db' || x.t === 'rep' || x.t === 'ch' || x.t === 'cb';
-const isWriteTarget = (x: SimNode): boolean => x.t === 'db' || x.t === 'ch' || x.t === 'cb';
+const isReadTarget = (x: SimNode): boolean =>
+  x.t === 'db' ||
+  x.t === 'rep' ||
+  x.t === 'ch' ||
+  x.t === 'cb' ||
+  x.t === 'nosql' ||
+  x.t === 'obj' ||
+  x.t === 'search';
+
+const isWriteTarget = (x: SimNode): boolean =>
+  x.t === 'db' ||
+  x.t === 'ch' ||
+  x.t === 'cb' ||
+  x.t === 'nosql' ||
+  x.t === 'obj' ||
+  x.t === 'search';
 
 export interface GameCallbacks {
   /** A node or edge was just placed/connected; caller may draw a ripple and/or play a sound. */
@@ -22,6 +36,12 @@ export interface GameCallbacks {
   onGameOver?: () => void;
   /** Stage was won. `last` is true on the final (1M RPS) stage. */
   onWinStage?: (stage: Stage, last: boolean) => void;
+}
+
+export interface QuickFixResult {
+  ok: boolean;
+  created?: SimNode;
+  message: string;
 }
 
 /**
@@ -59,7 +79,6 @@ export class Game {
 
   private uid = 0;
   private cb: GameCallbacks;
-  private godModeLives = 3;
 
   constructor(cb: GameCallbacks = {}) {
     this.cb = cb;
@@ -138,6 +157,21 @@ export class Game {
     return e;
   }
 
+  flipEdge(edge: SimEdge): boolean {
+    if (!this.E.includes(edge) || edge.a.t === 'client') return false;
+    const nextA = edge.b;
+    const nextB = edge.a;
+    if (this.E.some(e => e !== edge && e.a === nextA && e.b === nextB)) {
+      this.removeEdge(edge);
+      return true;
+    }
+    edge.a = nextA;
+    edge.b = nextB;
+    edge.f = 0;
+    this.cb.onPlace?.((nextA.x + nextB.x) / 2, (nextA.y + nextB.y) / 2);
+    return true;
+  }
+
   initBoard(): void {
     this.N = [];
     this.E = [];
@@ -172,7 +206,7 @@ export class Game {
   }
 
   unlocked(t: NodeTypeId): boolean {
-    if (this.S.unlocks) return this.S.unlocks.includes(t);
+    if (this.S.unlocks) return t === 'client' || this.S.unlocks.includes(t);
     return t === 'client' || this.si >= UN[t];
   }
 
@@ -190,6 +224,97 @@ export class Game {
 
   suggestFix(n: SimNode): FixSuggestion | undefined {
     return TY[n.t].fixes?.[0];
+  }
+
+  private openSlotY(type: NodeTypeId, preferredY: number): number {
+    const x = LX[LY[type]];
+    const candidates = [preferredY, 270, 150, 390, 100, 440, 200, 340];
+    for (const y of candidates) {
+      const clamped = clamp(y, 60, BOARD_H - 60);
+      if (!this.N.some(n => n.x === x && Math.abs(n.y - clamped) < 76)) return clamped;
+    }
+    return clamp(preferredY + 76, 60, BOARD_H - 60);
+  }
+
+  applyQuickFix(node: SimNode, action?: FixSuggestion['action']): QuickFixResult {
+    if (!this.N.includes(node)) {
+      return { ok: false, message: 'Selected component is no longer on the board.' };
+    }
+    if (action === 'add-copy') {
+      if (TY[node.t].sc) {
+        const ok = this.trySetScale(node, node.k + 1, node.big);
+        return ok
+          ? { ok: true, message: `Added a copy of ${TY[node.t].n} (×${node.k}).` }
+          : { ok: false, message: 'Budget limit reached while scaling.' };
+      }
+      if (!this.unlocked(node.t)) {
+        return { ok: false, message: `${TY[node.t].n} is locked in this scenario.` };
+      }
+      const copy = this.tryMk(node.t, this.openSlotY(node.t, node.y + 85));
+      if (!copy) return { ok: false, message: 'Budget limit reached.' };
+      for (const edge of [...this.E]) {
+        if (edge.b === node) this.connect(edge.a, copy);
+        if (edge.a === node) this.connect(copy, edge.b);
+      }
+      return { ok: true, created: copy, message: `Added a wired copy of ${TY[node.t].n}.` };
+    }
+
+    if (action === 'scale') {
+      if (!TY[node.t].sc) return { ok: false, message: `${TY[node.t].n} cannot be scaled vertically.` };
+      const ok = node.big === 0 ? this.trySetScale(node, node.k, 1) : this.trySetScale(node, node.k + 1, 1);
+      return ok
+        ? { ok: true, message: `Scaled ${TY[node.t].n} up.` }
+        : { ok: false, message: 'Budget limit reached while scaling up.' };
+    }
+
+    const spawnType: NodeTypeId | null =
+      action === 'cache'
+        ? 'redis'
+        : action === 'replica'
+          ? 'rep'
+          : action === 'shard'
+            ? (this.S.skew && !this.N.some(n => n.t === 'ch') ? 'ch' : null)
+            : action === 'queue'
+              ? 'kafka'
+              : action === 'ratelimit'
+                ? 'rl'
+                : action === 'lb'
+                  ? 'lb'
+                  : null;
+
+    if (action === 'shard' && !spawnType && TY[node.t].sc) {
+      const ok = this.trySetScale(node, node.k + 1, node.big);
+      return ok
+        ? { ok: true, message: `Sharded ${TY[node.t].n} to ×${node.k}.` }
+        : { ok: false, message: 'Budget limit reached while sharding.' };
+    }
+
+    if (!spawnType) return { ok: false, message: 'No automatic fix available for this action.' };
+    if (!this.unlocked(spawnType)) {
+      return { ok: false, message: `${TY[spawnType].n} is not unlocked in this scenario.` };
+    }
+
+    const created = this.tryMk(spawnType, this.openSlotY(spawnType, node.y));
+    if (!created) return { ok: false, message: `Cannot add ${TY[spawnType].n}: budget limit reached.` };
+
+    const apis = this.N.filter(n => n.t === 'api');
+    const clients = this.N.filter(n => n.t === 'client');
+    if (spawnType === 'redis' || spawnType === 'kafka') {
+      for (const apiNode of apis) this.connect(apiNode, created);
+      this.connect(created, node);
+    } else if (spawnType === 'rep') {
+      for (const apiNode of apis) this.connect(apiNode, created);
+      for (const cache of this.N.filter(n => n.t === 'redis')) this.connect(cache, created);
+    } else if (spawnType === 'ch') {
+      for (const apiNode of apis) this.connect(apiNode, created);
+      this.connect(created, node);
+    } else if (spawnType === 'rl' || spawnType === 'lb') {
+      for (const c of clients) this.connect(c, created);
+      if (node.t === 'api' || node.t === 'lb') this.connect(created, node);
+      else for (const apiNode of apis) this.connect(created, apiNode);
+    }
+
+    return { ok: true, created, message: `Added and wired ${TY[spawnType].n}.` };
   }
 
   trySetScale(n: SimNode, k: number, big: 0 | 1): boolean {
@@ -232,16 +357,26 @@ export class Game {
     const t = n.t;
     const S = this.S;
     if (t === 'client') {
-      this.spl(n, o.length > 1 && !o.some(x => x.t === 'lb') ? [o[0]] : o, r, d);
+      this.spl(n, o.length > 1 && !o.some(x => x.t === 'lb' || x.t === 'dns') ? [o[0]] : o, r, d);
+    } else if (t === 'dns') {
+      this.spl(n, o, r, d);
     } else if (t === 'cdn') {
       const a = Math.min(r, this.RR * (S.s || 0)) * .9;
       this.acc += a;
-      this.spl(n, o, r - a, d);
+      const objTargets = o.filter(x => x.t === 'obj');
+      const otherTargets = o.filter(x => x.t !== 'obj');
+      if (objTargets.length && otherTargets.length && S.s) {
+        const staticMiss = Math.max(0, Math.min(r - a, this.RR * S.s * .1));
+        this.spl(n, objTargets, staticMiss, d);
+        this.spl(n, otherTargets, r - a - staticMiss, d);
+      } else {
+        this.spl(n, o, r - a, d);
+      }
     } else if (t === 'rl') {
       const b = Math.min(r, this.RR * (S.b || 0));
       this.blk += b;
       this.spl(n, o, r - b, d);
-    } else if (t === 'lb') {
+    } else if (t === 'apigw' || t === 'lb') {
       this.spl(n, o, r, d);
     } else if (t === 'api') {
       const rd = r * S.rd, wr = r - rd;
@@ -250,6 +385,10 @@ export class Game {
       const db = o.filter(isReadTarget);
       this.spl(n, rs.length ? rs : db, rd, d);
       this.spl(n, kf.length ? kf : db.filter(isWriteTarget), wr, d);
+    } else if (t === 'worker') {
+      const targets = o.filter(isWriteTarget);
+      if (targets.length) this.spl(n, targets, r, d);
+      else this.acc += r;
     } else if (t === 'redis') {
       const h = r * .8;
       this.acc += h;
@@ -257,13 +396,14 @@ export class Game {
     } else if (t === 'kafka') {
       const f = Math.min(r, this.capOf(n));
       this.acc += r - f;
-      this.spl(n, o.filter(isWriteTarget), f, d);
+      const workers = o.filter(x => x.t === 'worker');
+      this.spl(n, workers.length ? workers : o.filter(isWriteTarget), f, d);
     } else if (t === 'ch') {
-      this.spl(n, o.filter(x => x.t === 'db'), r, d);
+      this.spl(n, o.filter(x => x.t === 'db' || x.t === 'nosql'), r, d);
     } else if (t === 'cb') {
       const f = S.deg && this.tm % 14 < 5 ? .25 : 1;
       this.acc += r * (1 - f);
-      this.spl(n, o.filter(x => x.t === 'db' || x.t === 'rep' || x.t === 'ch'), r * f, d);
+      this.spl(n, o.filter(x => x.t === 'db' || x.t === 'rep' || x.t === 'ch' || x.t === 'nosql'), r * f, d);
     } else {
       this.acc += r;
     }
@@ -301,13 +441,17 @@ export class Game {
     }
 
     this.succ = Math.min(worstReliability, Math.min(1, this.acc / Math.max(1, this.RR - this.blk)));
-    this.lat = 18 + 4 * active + 70 * Math.min(peakUtil, 1) / (1 - Math.min(peakUtil, .96));
+
+    const hasEdgeGeo = this.N.some(n => (n.t === 'dns' || n.t === 'cdn') && n.L > 0);
+    const geoMult = this.S.geo && !hasEdgeGeo ? this.S.geo : 1;
+    this.lat = (18 + 4 * active + 70 * Math.min(peakUtil, 1) / (1 - Math.min(peakUtil, .96))) * geoMult;
     this.cst = this.N.reduce((a, n) => a + this.costOf(n), 0);
 
     if (this.run && this.R >= this.S.r * .98) {
-      if (this.succ >= .97 && this.cst <= this.S.B) this.sus += dt;
+      const budgetOk = this.godMode || this.cst <= this.S.B;
+      if (this.succ >= .97 && budgetOk) this.sus += dt;
       else this.sus = Math.max(0, this.sus - dt);
-      if (this.succ < .5) {
+      if (!this.godMode && this.succ < .5) {
         this.bad += dt;
         if (this.bad >= 3) {
           this.bad = 0;
@@ -323,6 +467,7 @@ export class Game {
   // ---- state transitions -----------------------------------------------------
 
   private loseLife(): void {
+    if (this.godMode) return;
     this.lives--;
     if (this.lives <= 0) {
       this.run = false;
@@ -350,18 +495,7 @@ export class Game {
     const last = this.si === ST.length - 1;
     this.si = last ? 0 : this.si + 1;
     this.S = ST[this.si];
-    this.run = false;
-    this.R = 0;
-    this.RR = 0;
-    this.tgt = 0;
-    this.tm = 0;
-    this.blk = 0;
-    this.acc = 0;
-    this.won = false;
-    this.sus = 0;
-    this.bad = 0;
-    this.succ = 1;
-    this.lat = 0;
+    this.resetRuntime();
     this.initBoard();
   }
 
@@ -390,34 +524,9 @@ export class Game {
 
   toggleGodMode(): boolean {
     this.godMode = !this.godMode;
-    if (this.godMode) this.prepareSystemFailure();
-    else this.restoreFromGodMode();
-    return this.godMode;
-  }
-
-  private prepareSystemFailure(): void {
-    this.godModeLives = this.lives;
-    this.lives = 1;
-    this.run = true;
-    this.tgt = this.S.r;
-    this.R = this.S.r;
-    this.RR = this.S.r;
-    this.sus = 0;
-    this.bad = 3;
-    this.succ = 0;
-    this.won = false;
-  }
-
-  private restoreFromGodMode(): void {
-    this.lives = this.godModeLives;
-    this.run = false;
-    this.tgt = 0;
-    this.R = 0;
-    this.RR = 0;
-    this.sus = 0;
     this.bad = 0;
-    this.succ = 1;
-    this.won = false;
+    this.cst = this.totalCost();
+    return this.godMode;
   }
 
   private resetRuntime(): void {

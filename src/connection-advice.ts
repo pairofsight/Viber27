@@ -17,29 +17,43 @@ interface ConnectionRule {
 
 const RULES: ConnectionRule[] = [
   {
-    from: ['client'],
-    to: ['data'],
-    problem: 'A client should not connect directly to the data layer.',
-    suggestion: 'Route the client through an API or gateway to the data layer.',
-  },
-  {
-    from: ['client'],
-    to: ['async'],
-    problem: 'A client should not connect directly to background plumbing.',
-    suggestion: 'Go from client to API, then from API to the background queue.',
-  },
-  {
-    from: ['data', 'async'],
-    to: ['compute', 'routing'],
-    problem: 'A data or background component should not call a server.',
-    suggestion: 'Flip the connection or use the direction where the API calls the data layer.',
+    from: ['edge', 'routing', 'compute', 'data', 'async'],
+    to: ['client'],
+    problem: 'A client sends requests; servers and storage do not initiate calls back into a user browser like a server.',
+    suggestion: 'Flip the cable so the client originates the request.',
     flip: true,
   },
   {
-    from: ['routing'],
+    from: ['client'],
     to: ['data'],
-    problem: 'A routing layer that calls the data layer directly skips application decisions.',
-    suggestion: 'Connect routing to the API, and the API to the data layer.',
+    problem: 'Clients should not connect directly to a cache or database: anyone could read/alter data and hold open DB sockets.',
+    suggestion: 'Route the client through an API Service or gateway before reaching the data layer.',
+  },
+  {
+    from: ['client'],
+    to: ['async', 'worker', 'ch', 'cb'],
+    problem: 'Clients should not talk directly to background queues, workers, or internal routers.',
+    suggestion: 'Send the client to an edge/API tier, then let compute hand work to background components.',
+  },
+  {
+    from: ['data', 'async'],
+    to: ['compute', 'routing', 'edge'],
+    problem: 'Databases and caches answer requests; they do not call upstream compute or routing tiers.',
+    suggestion: 'Flip the connection so compute/routing calls the data tier (unless a queue dispatches to a Worker).',
+    flip: true,
+  },
+  {
+    from: ['redis'],
+    to: ['compute', 'routing'],
+    problem: 'A cache holds fast answers; it does not call application servers.',
+    suggestion: 'Flip the cable so the API checks the cache first.',
+    flip: true,
+  },
+  {
+    from: ['rl', 'lb', 'apigw', 'dns'],
+    to: ['db', 'rep', 'nosql', 'redis'],
+    problem: 'Routing tiers sit in front of application compute; calling databases directly skips business logic and auth.',
+    suggestion: 'Connect routing to an API Service, and let the API talk to data.',
   },
 ];
 
@@ -47,6 +61,11 @@ const matches = (kind: NodeTypeId, names: Array<NodeTypeId | ComponentCategory>)
   names.includes(kind) || names.includes(TY[kind].category);
 
 export function adviseConnection(from: NodeTypeId, to: NodeTypeId): ConnectionAdvice | undefined {
+  // Valid async consumer pipeline: Message Queue -> Worker Pool
+  if (from === 'kafka' && to === 'worker') return undefined;
+  // Valid CDN origin pull from Object Storage
+  if (from === 'cdn' && to === 'obj') return undefined;
+
   const rule = RULES.find(
     candidate => matches(from, candidate.from) && matches(to, candidate.to)
   );

@@ -1,5 +1,6 @@
+import { TY } from './constants.ts';
 import type { Game } from './sim.ts';
-import type { SimNode } from './types.ts';
+import type { SimEdge, SimNode } from './types.ts';
 
 export type FlowIssueLevel = 'error' | 'warning' | 'suggestion';
 
@@ -9,7 +10,11 @@ export interface FlowIssue {
   why: string;
   fix: string;
   nodeId?: number;
+  edge?: SimEdge;
+  flip?: boolean;
 }
+
+const DATA_TYPES = new Set(['db', 'rep', 'nosql', 'obj', 'search']);
 
 export function checkFlow(game: Game): FlowIssue[] {
   const issues: FlowIssue[] = [];
@@ -18,8 +23,8 @@ export function checkFlow(game: Game): FlowIssue[] {
     return [{
       level: 'error',
       title: 'No user entry point',
-      why: 'Traffic starts at a client node.',
-      fix: 'Add a starting client node.',
+      why: 'Traffic starts at a Users node and none is on the board.',
+      fix: 'Reset the scene or restore a client entry point.',
     }];
   }
 
@@ -27,24 +32,63 @@ export function checkFlow(game: Game): FlowIssue[] {
   if (!clientEdge) {
     issues.push({
       level: 'error',
-      title: 'The user is not connected to anything',
-      why: 'Requests have no path to follow.',
-      fix: 'Connect the user to an API or routing layer.',
+      title: 'Users are not connected to anything',
+      why: 'Requests have nowhere to go, so every request fails.',
+      fix: 'Drag from the Users port to an edge, gateway, or API service.',
       nodeId: client.id,
     });
+  }
+
+  for (const edge of game.E) {
+    const advice = game.connectionAdvice(edge.a, edge.b);
+    if (!advice) continue;
+    issues.push({
+      level: 'error',
+      title: `${TY[edge.a.t].n} → ${TY[edge.b.t].n} looks backwards or misplaced`,
+      why: advice.problem,
+      fix: advice.suggestion,
+      nodeId: edge.a.id,
+      edge,
+      flip: advice.flip,
+    });
+  }
+
+  if (game.run) {
+    for (const node of game.N) {
+      if (node.t === 'client' || node.L <= 0) continue;
+      if (node.r < 0.97) {
+        const cap = Math.round(game.capOf(node)).toLocaleString('en-US');
+        const load = Math.round(node.L).toLocaleString('en-US');
+        issues.push({
+          level: 'error',
+          title: `${TY[node.t].n} is overloaded (${Math.round(node.u * 100)}%)`,
+          why: `Receiving ${load} RPS against ${cap} RPS capacity, dropping requests.`,
+          fix: TY[node.t].fixes?.[0]?.title ?? 'Scale capacity or offload upstream traffic.',
+          nodeId: node.id,
+        });
+      } else if (node.u >= 0.8) {
+        issues.push({
+          level: 'warning',
+          title: `${TY[node.t].n} is nearly saturated (${Math.round(node.u * 100)}%)`,
+          why: 'High utilization drives tail latency up and leaves little room for spikes.',
+          fix: TY[node.t].fixes?.[0]?.title ?? 'Add headroom before traffic spikes.',
+          nodeId: node.id,
+        });
+      }
+    }
   }
 
   const reached = reachableFrom(game, client);
   const dataReached = [...reached].some(id => {
     const node = game.N.find(candidate => candidate.id === id);
-    return node?.t === 'db' || node?.t === 'rep';
+    return node ? DATA_TYPES.has(node.t) : false;
   });
   if (clientEdge && !dataReached) {
     issues.push({
       level: 'warning',
-      title: 'No data path found',
-      why: 'Requests do not reach a data layer.',
-      fix: 'Connect the API or routing layer to Postgres or a replica.',
+      title: 'No persistent data path reached',
+      why: 'Requests do not reach a database, object store, or search index.',
+      fix: 'Connect compute or caching to a data store.',
     });
   }
 
@@ -52,26 +96,33 @@ export function checkFlow(game: Game): FlowIssue[] {
     if (node.t === 'client' || reached.has(node.id)) continue;
     issues.push({
       level: 'warning',
-      title: `${node.t} receives no traffic`,
-      why: 'There is no path from the client to this node.',
-      fix: 'Add a connection or remove the node.',
+      title: `${TY[node.t].n} receives no traffic`,
+      why: 'No path from Users reaches this component, so it sits idle.',
+      fix: 'Connect it into the request flow or remove it to save budget.',
       nodeId: node.id,
     });
   }
 
   const apiNodes = game.N.filter(node => node.t === 'api');
-  const hasLoadBalancer = game.N.some(node => node.t === 'lb');
-  if (apiNodes.length === 1 && !hasLoadBalancer) {
+  const hasLoadBalancer = game.N.some(node => node.t === 'lb' || node.t === 'apigw');
+  if (apiNodes.length === 1 && apiNodes[0].k === 1 && !hasLoadBalancer) {
     issues.push({
       level: 'suggestion',
-      title: 'One API is a single point of failure',
-      why: 'If the API fails, the request path stops and one instance has a capacity ceiling.',
-      fix: 'Consider a traffic distribution layer and identical API copies.',
+      title: 'Single API instance is a single point of failure',
+      why: 'If that single server goes down, everything stops and capacity hits a hard ceiling.',
+      fix: 'Consider scaling horizontally behind a traffic distribution tier.',
       nodeId: apiNodes[0].id,
     });
   }
 
   return issues;
+}
+
+export function flowHealthTone(issues: FlowIssue[]): 'error' | 'warning' | 'suggestion' | 'ok' {
+  for (const level of ['error', 'warning', 'suggestion'] as const) {
+    if (issues.some(issue => issue.level === level)) return level;
+  }
+  return 'ok';
 }
 
 function reachableFrom(game: Game, start: SimNode): Set<number> {

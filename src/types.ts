@@ -1,12 +1,32 @@
 export type NodeTypeId =
-  | 'client' | 'cdn' | 'rl' | 'lb' | 'api' | 'redis' | 'kafka' | 'ch' | 'cb' | 'db' | 'rep';
+  | 'client'
+  | 'dns'
+  | 'cdn'
+  | 'rl'
+  | 'apigw'
+  | 'lb'
+  | 'api'
+  | 'worker'
+  | 'redis'
+  | 'kafka'
+  | 'ch'
+  | 'cb'
+  | 'db'
+  | 'rep'
+  | 'nosql'
+  | 'obj'
+  | 'search';
 
 export type ComponentCategory = 'external' | 'edge' | 'routing' | 'compute' | 'data' | 'async';
+
+export type ComponentSample =
+  | { type: 'code'; caption: string; language: string; code: string }
+  | { type: 'table'; caption: string; columns: string[]; rows: string[][] };
 
 export interface FixSuggestion {
   title: string;
   why: string;
-  action?: 'add-copy' | 'scale' | 'cache' | 'replica' | 'shard';
+  action?: 'add-copy' | 'scale' | 'cache' | 'replica' | 'shard' | 'queue' | 'ratelimit' | 'lb';
 }
 
 export interface NodeTypeDef {
@@ -26,6 +46,8 @@ export interface NodeTypeDef {
   analogy: string;
   /** popular implementation examples */
   examples: string[];
+  /** real-world configuration, protocol, or latency samples */
+  samples?: ComponentSample[];
   /** ordered fixes to try when this component is overloaded */
   fixes?: FixSuggestion[];
   /** Monthly-ish cost unit counted against the stage budget */
@@ -102,6 +124,8 @@ export interface Stage {
   skew?: number;
   /** circuit-breaker degradation: DB capacity multiplier during the bad part of every 14s window */
   deg?: number;
+  /** global latency multiplier mitigated when Geo-DNS or CDN is active on the path */
+  geo?: number;
   /** seconds the success/budget condition must be sustained to win the stage (default 8) */
   sec?: number;
   /** lesson / System Design Primer note shown on winning the stage */
@@ -114,7 +138,7 @@ export interface ScenarioDefinition {
   summary: string;
   category: string;
   difficulty: 1 | 2 | 3;
-  section?: 'foundation' | 'template' | 'experiment';
+  section?: 'primer-system' | 'primer-concept' | 'foundation' | 'template' | 'experiment';
   source: {
     repo: 'donnemartin/system-design-primer' | 'JoaoGeraldes/system-design-playground';
     path: string;
