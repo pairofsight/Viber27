@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import type { SimEdge, SimNode } from './types.ts';
 import { curvePoint } from './vfx.ts';
 
@@ -37,7 +36,6 @@ export function findSnapTarget(
 
   for (const candidate of nodes) {
     if (candidate === from) continue;
-    if (candidate.t === 'client') continue;
     if (edges.some(edge =>
       (edge.a === from && edge.b === candidate) ||
       (edge.a === candidate && edge.b === from)
@@ -71,22 +69,4 @@ export function hitEdgeAt(edges: SimEdge[], x: number, y: number, reach = 22): S
     }
   }
   return closest;
-}
-
-const _projVec = new THREE.Vector3();
-
-export function boardToScreen(
-  camera: THREE.Camera,
-  boardX: number,
-  boardY: number,
-  viewportW: number,
-  viewportH: number,
-  z = 0.22
-): { x: number; y: number } {
-  _projVec.set((boardX - 480) / 90, (270 - boardY) / 90, z);
-  _projVec.project(camera);
-  return {
-    x: ((_projVec.x + 1) * 0.5) * viewportW,
-    y: ((-_projVec.y + 1) * 0.5) * viewportH,
-  };
 }
