@@ -4,7 +4,7 @@ import type { NodeTypeId, SimNode } from './types.ts';
 export const NODE_LOGOS: Record<NodeTypeId, readonly [path: string, color: string]> = {
   client: [
     'M12 12a4 4 0 100-8 4 4 0 000 8zm-8 9c0-4 3.6-6 8-6s8 2 8 6z',
-    '#a5b4fc',
+    '#6366f1',
   ],
   cdn: [
     'M7 18a5 5 0 01-.6-9.96A6 6 0 0118 9.5 4.3 4.3 0 0117.5 18z',
@@ -28,7 +28,7 @@ export const NODE_LOGOS: Record<NodeTypeId, readonly [path: string, color: strin
   ],
   kafka: [
     'M12 8a2.2 2.2 0 100-4.4A2.2 2.2 0 0012 8zM5 14.2a2.2 2.2 0 100-4.4 2.2 2.2 0 000 4.4zM12 20.4a2.2 2.2 0 100-4.4 2.2 2.2 0 000 4.4zM19 14.2a2.2 2.2 0 100-4.4 2.2 2.2 0 000 4.4zM11.4 7.6L6 10.2l.7 1.2 5.3-2.6 5.3 2.6.7-1.2-5.4-2.6zM6.3 14l5.7 2.3.5-1.2L6.8 12.8z',
-    '#e5e7eb',
+    '#d97706',
   ],
   ch: [
     'M12 3a9 9 0 100 18 9 9 0 000-18zm0 2a7 7 0 110 14 7 7 0 010-14zM12 6.4a1.6 1.6 0 100 3.2 1.6 1.6 0 000-3.2zM6.9 14.2a1.6 1.6 0 100 3.2 1.6 1.6 0 000-3.2zM17.1 14.2a1.6 1.6 0 100 3.2 1.6 1.6 0 000-3.2z',
